@@ -139,6 +139,78 @@ static void dpu_encoder_phys_cmd_ctl_start_irq(void *arg)
 	DPU_ATRACE_END("ctl_start_irq");
 }
 
+
+/* ==== EXP-093: working-period vs failure-period register capture ====
+ * Diagnostic only. Reads CTL and INTF block registers through the already
+ * mapped blk_reg_map; no write, no control-flow change.
+ */
+static void dpu_enc93_read(const char *tag, const char *name,
+			   struct dpu_hw_blk_reg_map *map, u32 off)
+{
+	if (!map)
+		return;
+	pr_info("EXP093 %s %-34s = 0x%08x\n", tag, name, DPU_REG_READ(map, off));
+}
+
+void dpu_enc93_dump(struct dpu_encoder_phys *phys_enc, const char *tag)
+{
+	struct dpu_hw_ctl *ctl;
+	struct dpu_hw_intf *intf;
+
+	if (!phys_enc)
+		return;
+	ctl = phys_enc->hw_ctl;
+	intf = phys_enc->hw_intf;
+
+	pr_info("EXP093 ---- %s ----\n", tag);
+	if (ctl) {
+		dpu_enc93_read(tag, "CTL_START",              &ctl->hw, 0x01c);
+		dpu_enc93_read(tag, "CTL_FLUSH",              &ctl->hw, 0x018);
+		dpu_enc93_read(tag, "CTL_TOP",                &ctl->hw, 0x014);
+		dpu_enc93_read(tag, "CTL_SCHEDULER_STATUS",   &ctl->hw, 0x064);
+		dpu_enc93_read(tag, "CTL_INTF_ACTIVE",        &ctl->hw, 0x0f4);
+		dpu_enc93_read(tag, "CTL_DSC_ACTIVE",         &ctl->hw, 0x0e8);
+		dpu_enc93_read(tag, "CTL_PIPE_ACTIVE",        &ctl->hw, 0x12c);
+		dpu_enc93_read(tag, "CTL_LAYER_ACTIVE",       &ctl->hw, 0x130);
+		dpu_enc93_read(tag, "CTL_INTF_MASTER",        &ctl->hw, 0x134);
+		dpu_enc93_read(tag, "CTL_FETCH_PIPE_ACTIVE",  &ctl->hw, 0x0fc);
+	}
+	if (intf) {
+		dpu_enc93_read(tag, "INTF_CONFIG",            &intf->hw, 0x004);
+		dpu_enc93_read(tag, "INTF_CONFIG2",           &intf->hw, 0x060);
+		dpu_enc93_read(tag, "INTF_FRAME_COUNT",       &intf->hw, 0x0ac);
+		dpu_enc93_read(tag, "INTF_LINE_COUNT",        &intf->hw, 0x0b0);
+		dpu_enc93_read(tag, "INTF_STATUS",            &intf->hw, 0x26c);
+		dpu_enc93_read(tag, "TEAR_CHECK_EN",          &intf->hw, 0x284);
+		dpu_enc93_read(tag, "TEAR_SYNC_CONFIG_VSYNC", &intf->hw, 0x288);
+		dpu_enc93_read(tag, "TEAR_INT_COUNT_VAL",     &intf->hw, 0x298);
+		dpu_enc93_read(tag, "TEAR_OUT_LINE_COUNT",    &intf->hw, 0x2ac);
+		dpu_enc93_read(tag, "TEAR_LINE_COUNT",        &intf->hw, 0x2b0);
+	}
+	pr_info("EXP093 ---- %s end ----\n", tag);
+}
+
+static atomic_t dpu_encoder_phys_cmd_wr_ptr_probe_count = ATOMIC_INIT(0);
+static bool dpu_encoder_phys_cmd_wr_ptr_probe_registered;
+
+static void dpu_encoder_phys_cmd_wr_ptr_probe_irq(void *arg)
+{
+	int count;
+
+	(void)arg;
+	count = atomic_inc_return(&dpu_encoder_phys_cmd_wr_ptr_probe_count);
+
+	/* EXP-098: counter kept for debugging, but nothing is printed. */
+	(void)count;
+}
+
+static void dpu_encoder_phys_cmd_ctl_done_probe_irq(void *arg)
+{
+	(void)arg;
+	DPU_ATRACE_BEGIN("ctl_done_probe_irq");
+	DPU_ATRACE_END("ctl_done_probe_irq");
+}
+
 static void dpu_encoder_phys_cmd_underrun_irq(void *arg)
 {
 	struct dpu_encoder_phys *phys_enc = arg;
@@ -303,6 +375,11 @@ end:
 
 static void dpu_encoder_phys_cmd_irq_enable(struct dpu_encoder_phys *phys_enc)
 {
+	struct dpu_encoder_phys_cmd *cmd_enc = to_dpu_encoder_phys_cmd(phys_enc);
+	unsigned int ctl_done_irq = DPU_IRQ_IDX(MDP_SSPP_TOP0_INTR2, 0);
+	unsigned int wr_ptr_irq = DPU_IRQ_IDX(MDP_INTF1_TEAR_INTR, 1);
+	int ret;
+
 	trace_dpu_enc_phys_cmd_irq_enable(DRMID(phys_enc->parent),
 					  phys_enc->hw_pp->idx - PINGPONG_0,
 					  phys_enc->vblank_refcount);
@@ -322,10 +399,42 @@ static void dpu_encoder_phys_cmd_irq_enable(struct dpu_encoder_phys *phys_enc)
 					       phys_enc->irq[INTR_IDX_CTL_START],
 					       dpu_encoder_phys_cmd_ctl_start_irq,
 					       phys_enc);
+
+	if (dpu_encoder_phys_cmd_is_master(phys_enc) &&
+	    phys_enc->hw_ctl && phys_enc->hw_ctl->idx == CTL_0 &&
+	    !cmd_enc->ctl_done_probe_registered) {
+		ret = dpu_core_irq_register_callback(phys_enc->dpu_kms,
+				ctl_done_irq,
+				dpu_encoder_phys_cmd_ctl_done_probe_irq,
+				phys_enc);
+		if (ret) {
+			DPU_ERROR("EXP086 CTL_DONE probe registration failed: %d\n", ret);
+		} else {
+			cmd_enc->ctl_done_probe_registered = true;
+		}
+	}
+
+	if (phys_enc->has_intf_te && phys_enc->hw_intf->idx == INTF_1 &&
+	    !dpu_encoder_phys_cmd_wr_ptr_probe_registered) {
+		ret = dpu_core_irq_register_callback(phys_enc->dpu_kms,
+					       wr_ptr_irq,
+					       dpu_encoder_phys_cmd_wr_ptr_probe_irq,
+					       phys_enc);
+		if (ret) {
+			DPU_ERROR("EXP089 WR_PTR probe registration failed: %d\n", ret);
+		} else {
+			dpu_encoder_phys_cmd_wr_ptr_probe_registered = true;
+		}
+	}
 }
 
 static void dpu_encoder_phys_cmd_irq_disable(struct dpu_encoder_phys *phys_enc)
 {
+	struct dpu_encoder_phys_cmd *cmd_enc = to_dpu_encoder_phys_cmd(phys_enc);
+	unsigned int ctl_done_irq = DPU_IRQ_IDX(MDP_SSPP_TOP0_INTR2, 0);
+	unsigned int wr_ptr_irq = DPU_IRQ_IDX(MDP_INTF1_TEAR_INTR, 1);
+	int ret;
+
 	trace_dpu_enc_phys_cmd_irq_disable(DRMID(phys_enc->parent),
 					   phys_enc->hw_pp->idx - PINGPONG_0,
 					   phys_enc->vblank_refcount);
@@ -333,6 +442,19 @@ static void dpu_encoder_phys_cmd_irq_disable(struct dpu_encoder_phys *phys_enc)
 	if (dpu_encoder_phys_cmd_is_master(phys_enc) && phys_enc->irq[INTR_IDX_CTL_START])
 		dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
 						 phys_enc->irq[INTR_IDX_CTL_START]);
+
+	if (cmd_enc->ctl_done_probe_registered) {
+		ret = dpu_core_irq_unregister_callback(phys_enc->dpu_kms, ctl_done_irq);
+		if (ret)
+			DPU_ERROR("EXP086 CTL_DONE probe unregister failed: %d\n", ret);
+		else
+			cmd_enc->ctl_done_probe_registered = false;
+	}
+
+	if (dpu_encoder_phys_cmd_wr_ptr_probe_registered) {
+		dpu_core_irq_unregister_callback(phys_enc->dpu_kms, wr_ptr_irq);
+		dpu_encoder_phys_cmd_wr_ptr_probe_registered = false;
+	}
 
 	dpu_core_irq_unregister_callback(phys_enc->dpu_kms, phys_enc->irq[INTR_IDX_UNDERRUN]);
 	dpu_encoder_phys_cmd_control_vblank_irq(phys_enc, false);
@@ -387,24 +509,29 @@ static void dpu_encoder_phys_cmd_tearcheck_config(
 	tc_cfg.vsync_count = vsync_hz /
 				(mode->vtotal * drm_mode_vrefresh(mode));
 
-	/*
-	 * Set the sync_cfg_height to twice vtotal so that if we lose a
-	 * TE event coming from the display TE pin we won't stall immediately
-	 */
-	tc_cfg.hw_vsync_mode = 1;
-	tc_cfg.sync_cfg_height = mode->vtotal * 2;
+	/* Internal vsync rolls over once per frame without external TE. */
+	tc_cfg.hw_vsync_mode = 0;
+	tc_cfg.sync_cfg_height = mode->vtotal;
 	tc_cfg.vsync_init_val = mode->vdisplay;
 	tc_cfg.sync_threshold_start = DEFAULT_TEARCHECK_SYNC_THRESH_START;
 	tc_cfg.sync_threshold_continue = DEFAULT_TEARCHECK_SYNC_THRESH_CONTINUE;
-	tc_cfg.start_pos = mode->vdisplay;
+	/*
+	 * Start the tear-check at the first line; configuring it at
+	 * vdisplay makes the panel see the marker on its last line,
+	 * which shows up as tearing plus a corruption-like line.
+	 */
+	tc_cfg.start_pos = 0;
 	tc_cfg.rd_ptr_irq = mode->vdisplay + 1;
+	tc_cfg.wr_ptr_irq = 1;
 
+	/* TEAR_DETECT_CTRL = 0x14, matching downstream */
+	tc_cfg.detect_ctrl = tc_cfg.vsync_init_val + 0x14;
 	DPU_DEBUG_CMDENC(cmd_enc,
 		"tc vsync_clk_speed_hz %lu vtotal %u vrefresh %u\n",
 		vsync_hz, mode->vtotal, drm_mode_vrefresh(mode));
 	DPU_DEBUG_CMDENC(cmd_enc,
-		"tc enable %u start_pos %u rd_ptr_irq %u\n",
-		tc_enable, tc_cfg.start_pos, tc_cfg.rd_ptr_irq);
+		"EXP089 tc enable %u start_pos %u rd_ptr_irq %u wr_ptr_irq %u\n",
+		tc_enable, tc_cfg.start_pos, tc_cfg.rd_ptr_irq, tc_cfg.wr_ptr_irq);
 	DPU_DEBUG_CMDENC(cmd_enc,
 		"tc hw_vsync_mode %u vsync_count %u vsync_init_val %u\n",
 		tc_cfg.hw_vsync_mode, tc_cfg.vsync_count,

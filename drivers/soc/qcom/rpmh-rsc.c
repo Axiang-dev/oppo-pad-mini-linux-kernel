@@ -17,6 +17,7 @@
 #include <linux/ktime.h>
 #include <linux/list.h>
 #include <linux/module.h>
+#include <linux/opd2515_icc_trace.h>
 #include <linux/notifier.h>
 #include <linux/of.h>
 #include <linux/of_irq.h>
@@ -663,10 +664,16 @@ int rpmh_rsc_send_data(struct rsc_drv *drv, const struct tcs_request *msg)
 
 	might_sleep();
 
+	OPD_COMMIT_LOG("RPMH GET TCS");
 	tcs = get_tcs_for_msg(drv, msg);
 	if (IS_ERR(tcs))
 		return PTR_ERR(tcs);
 
+	/* Lockless sample for the screen log, before taking the RSC lock. */
+	OPD_COMMIT_LOG("TCS USED %lX OFFSET %u COUNT %u",
+		       READ_ONCE(drv->tcs_in_use[0]),
+		       (unsigned int)tcs->offset, (unsigned int)tcs->num_tcs);
+	OPD_COMMIT_LOG("RPMH CLAIM TCS");
 	spin_lock_irq(&drv->lock);
 
 	/* Wait forever for a free tcs. It better be there eventually! */
@@ -686,6 +693,7 @@ int rpmh_rsc_send_data(struct rsc_drv *drv, const struct tcs_request *msg)
 		enable_tcs_irq(drv, tcs_id, true);
 	}
 	spin_unlock_irq(&drv->lock);
+	OPD_COMMIT_LOG("RPMH TCS CLAIMED %d", tcs_id);
 
 	/*
 	 * These two can be done after the lock is released because:
@@ -695,8 +703,11 @@ int rpmh_rsc_send_data(struct rsc_drv *drv, const struct tcs_request *msg)
 	 * - The interrupt can't go off until we trigger w/ the last line
 	 *   of __tcs_set_trigger() below.
 	 */
+	OPD_COMMIT_LOG("RPMH BUFFER %d", tcs_id);
 	__tcs_buffer_write(drv, tcs_id, 0, msg);
+	OPD_COMMIT_LOG("RPMH TRIGGER %d", tcs_id);
 	__tcs_set_trigger(drv, tcs_id, true);
+	OPD_COMMIT_LOG("RPMH TRIGGERED %d", tcs_id);
 
 	return 0;
 }

@@ -172,9 +172,22 @@ static const struct goodix_berlin_ic_data gt9916_data = {
 	.read_prefix_len = GOODIX_BERLIN_SPI_READ_PREFIX_LEN_D,
 };
 
+/*
+ * GT9966: OPPO Pad Mini (OPD2515) touch controller, QUP1 SE4 SPI.
+ * Same Berlin register map as GT9916 for bring-up; the vendor driver
+ * (oplus_touchscreen_v2/Goodix) is the reference if a difference shows up.
+ */
+static const struct goodix_berlin_ic_data gt9966_data = {
+	.fw_version_info_addr = GOODIX_BERLIN_FW_VERSION_INFO_ADDR_D,
+	.ic_info_addr = GOODIX_BERLIN_IC_INFO_ADDR_D,
+	.read_dummy_len = GOODIX_BERLIN_SPI_READ_DUMMY_LEN_D,
+	.read_prefix_len = GOODIX_BERLIN_SPI_READ_PREFIX_LEN_D,
+};
+
 static const struct spi_device_id goodix_berlin_spi_ids[] = {
 	{ .name = "gt9897", .driver_data = (long)&gt9897_data },
 	{ .name = "gt9916", .driver_data = (long)&gt9916_data },
+	{ .name = "gt9966", .driver_data = (long)&gt9966_data },
 	{ },
 };
 MODULE_DEVICE_TABLE(spi, goodix_berlin_spi_ids);
@@ -182,6 +195,7 @@ MODULE_DEVICE_TABLE(spi, goodix_berlin_spi_ids);
 static const struct of_device_id goodix_berlin_spi_of_match[] = {
 	{ .compatible = "goodix,gt9897", .data = &gt9897_data },
 	{ .compatible = "goodix,gt9916", .data = &gt9916_data },
+	{ .compatible = "goodix,gt9966", .data = &gt9966_data },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, goodix_berlin_spi_of_match);

@@ -55,6 +55,9 @@ properties:
     description:
       Phandle to 1.2V regulator supply to PHY refclk pll block.
 
+  vdd-refgen-supply:
+    description: Optional 0.88V supply for the PHY reference generator.
+
 required:
   - compatible
   - reg

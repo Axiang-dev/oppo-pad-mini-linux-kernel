@@ -44,6 +44,13 @@
 #define CREATE_TRACE_POINTS
 #include "ufs_trace.h"
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#define OPD_UFS_LOG(...) opd2515_visual_log(__VA_ARGS__)
+#else
+#define OPD_UFS_LOG(...) do { } while (0)
+#endif
+
 #define UFSHCD_ENABLE_INTRS	(UTP_TRANSFER_REQ_COMPL |\
 				 UTP_TASK_REQ_COMPL |\
 				 UFSHCD_ERROR_MASK)
@@ -10049,34 +10056,48 @@ static int ufshcd_hba_init(struct ufs_hba *hba)
 	 * Also, enable the host controller power before we go ahead with rest
 	 * of the initialization here.
 	 */
+	OPD_UFS_LOG("UFS HBA VREG GET");
 	err = ufshcd_init_hba_vreg(hba);
+	OPD_UFS_LOG("UFS HBA VREG GET RET %d", err);
 	if (err)
 		goto out;
 
+	OPD_UFS_LOG("UFS HBA VREG ON");
 	err = ufshcd_setup_hba_vreg(hba, true);
+	OPD_UFS_LOG("UFS HBA VREG ON RET %d", err);
 	if (err)
 		goto out;
 
+	OPD_UFS_LOG("UFS HBA CLOCKS GET");
 	err = ufshcd_init_clocks(hba);
+	OPD_UFS_LOG("UFS HBA CLOCKS GET RET %d", err);
 	if (err)
 		goto out_disable_hba_vreg;
 
 	if (hba->dev_ref_clk_freq == REF_CLK_FREQ_INVAL)
 		hba->dev_ref_clk_freq = ufshcd_parse_ref_clk_property(hba);
 
+	OPD_UFS_LOG("UFS HBA CLOCKS ON");
 	err = ufshcd_setup_clocks(hba, true);
+	OPD_UFS_LOG("UFS HBA CLOCKS ON RET %d", err);
 	if (err)
 		goto out_disable_hba_vreg;
 
+	OPD_UFS_LOG("UFS HBA DEV VREG GET");
 	err = ufshcd_init_vreg(hba);
+	OPD_UFS_LOG("UFS HBA DEV VREG RET %d", err);
 	if (err)
 		goto out_disable_clks;
 
+	OPD_UFS_LOG("UFS HBA DEV VREG ON");
 	err = ufshcd_setup_vreg(hba, true);
+	OPD_UFS_LOG("UFS HBA DEV VREG ON RET %d", err);
 	if (err)
 		goto out_disable_clks;
 
+	OPD_UFS_LOG("UFS HBA VARIANT INIT");
 	err = ufshcd_variant_hba_init(hba);
+	OPD_UFS_LOG("UFS HBA VARIANT RET %d", err);
 	if (err)
 		goto out_disable_vreg;
 
@@ -11270,17 +11291,22 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	 */
 	hba->vcc_off_delay_us = 2000;
 
+	OPD_UFS_LOG("UFS CORE HBA INIT");
 	err = ufshcd_hba_init(hba);
+	OPD_UFS_LOG("UFS CORE HBA RET %d", err);
 	if (err)
 		goto out_error;
 
 	/* Read capabilities registers */
+	OPD_UFS_LOG("UFS CORE CAPS");
 	err = ufshcd_hba_capabilities(hba);
+	OPD_UFS_LOG("UFS CORE CAPS RET %d", err);
 	if (err)
 		goto out_disable;
 
 	/* Get UFS version supported by the controller */
 	hba->ufs_version = ufshcd_get_ufs_version(hba);
+	OPD_UFS_LOG("UFS CORE VERSION %x", hba->ufs_version);
 
 	/* Get Interrupt bit mask per version */
 	hba->intr_mask = ufshcd_get_intr_mask(hba);
@@ -11292,7 +11318,9 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	}
 
 	/* Allocate memory for host memory space */
+	OPD_UFS_LOG("UFS CORE MEM ALLOC");
 	err = ufshcd_memory_alloc(hba);
+	OPD_UFS_LOG("UFS CORE MEM RET %d", err);
 	if (err) {
 		dev_err(hba->dev, "Memory allocation failed\n");
 		goto out_disable;
@@ -11371,7 +11399,9 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	ufshcd_readl(hba, REG_INTERRUPT_ENABLE);
 
 	/* IRQ registration */
+	OPD_UFS_LOG("UFS CORE IRQ REQUEST");
 	err = devm_request_irq(dev, irq, ufshcd_intr, IRQF_SHARED, UFSHCD, hba);
+	OPD_UFS_LOG("UFS CORE IRQ RET %d", err);
 	if (err) {
 		dev_err(hba->dev, "request irq failed\n");
 		goto out_release;
@@ -11380,12 +11410,16 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	}
 
 	/* Reset the attached device */
+	OPD_UFS_LOG("UFS CORE DEV RESET");
 	ufshcd_device_reset(hba);
+	OPD_UFS_LOG("UFS CORE DEV RESET DONE");
 
 	ufshcd_init_crypto(hba);
 
 	/* Host controller enable */
+	OPD_UFS_LOG("UFS CORE HCE");
 	err = ufshcd_hba_enable(hba);
+	OPD_UFS_LOG("UFS CORE HCE RET %d", err);
 	if (err) {
 		dev_err(hba->dev, "Host controller enable failed\n");
 		ufshcd_print_evt_hist(hba);
@@ -11402,7 +11436,9 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 			    FIELD_PREP(UFSHCI_AHIBERN8_SCALE_MASK, 3);
 	}
 
+	OPD_UFS_LOG("UFS CORE SCSI ADD");
 	err = ufshcd_add_scsi_host(hba);
+	OPD_UFS_LOG("UFS CORE SCSI RET %d", err);
 	if (err)
 		goto out_release;
 
@@ -11422,7 +11458,9 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 
 	hba->ufshcd_state = UFSHCD_STATE_RESET;
 
+	OPD_UFS_LOG("UFS CORE LINK START");
 	err = ufshcd_link_startup(hba);
+	OPD_UFS_LOG("UFS CORE LINK RET %d", err);
 	if (err)
 		goto out_release;
 
@@ -11439,16 +11477,22 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	ufshcd_set_link_active(hba);
 
 	/* Verify device initialization by sending NOP OUT UPIU */
+	OPD_UFS_LOG("UFS CORE VERIFY");
 	err = ufshcd_verify_dev_init(hba);
+	OPD_UFS_LOG("UFS CORE VERIFY RET %d", err);
 	if (err)
 		goto out_release;
 
 	/* Initiate UFS initialization, and waiting until completion */
+	OPD_UFS_LOG("UFS CORE DEV INIT");
 	err = ufshcd_complete_dev_init(hba);
+	OPD_UFS_LOG("UFS CORE DEV INIT RET %d", err);
 	if (err)
 		goto out_release;
 
+	OPD_UFS_LOG("UFS CORE PARAM INIT");
 	err = ufshcd_device_params_init(hba);
+	OPD_UFS_LOG("UFS CORE PARAM RET %d", err);
 	if (err)
 		goto out_release;
 
@@ -11466,6 +11510,7 @@ initialized:
 
 	device_enable_async_suspend(dev);
 	ufshcd_pm_qos_init(hba);
+	OPD_UFS_LOG("UFS CORE DONE");
 	return 0;
 
 out_release:

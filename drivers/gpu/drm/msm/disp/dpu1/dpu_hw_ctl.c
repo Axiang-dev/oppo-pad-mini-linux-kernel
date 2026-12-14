@@ -617,8 +617,28 @@ static void dpu_hw_ctl_intf_cfg_v1(struct dpu_hw_ctl *ctx,
 	DPU_REG_WRITE(c, CTL_DSC_ACTIVE, dsc_active);
 	DPU_REG_WRITE(c, CTL_MERGE_3D_ACTIVE, merge_3d_active);
 
+	/*
+	 * EXP-091: vendor sde_hw_ctl_setup_intf_cfg() always programs
+	 * CTL_INTF_MASTER -- with cfg->intf_count > 1 it uses intf_master,
+	 * with intf_count == 1 it uses that single interface:
+	 *
+	 *     if (cfg->intf_count > 1)
+	 *             intf_master = BIT(cfg->intf_master - INTF_0);
+	 *     else if (cfg->intf_count == 1)
+	 *             intf_master = BIT(cfg->intf[0] - INTF_0);
+	 *     SDE_REG_WRITE(c, CTL_INTF_MASTER, intf_master);
+	 *
+	 * Upstream only writes it when cfg->intf_master is non-zero, and
+	 * _dpu_encoder_phys_cmd_update_intf_cfg() only fills that in for
+	 * ENC_ROLE_MASTER. A single (solo) encoder therefore leaves
+	 * CTL_INTF_MASTER at its reset value 0, i.e. it names INTF_0 -- a DP
+	 * interface that is not running -- while CTL_INTF_ACTIVE names INTF_1.
+	 * Restore the vendor behaviour for the single-interface case.
+	 */
 	if (cfg->intf_master)
 		DPU_REG_WRITE(c, CTL_INTF_MASTER, BIT(cfg->intf_master - INTF_0));
+	else if (cfg->intf)
+		DPU_REG_WRITE(c, CTL_INTF_MASTER, BIT(cfg->intf - INTF_0));
 
 	if (cfg->cdm)
 		DPU_REG_WRITE(c, CTL_CDM_ACTIVE, cfg->cdm);

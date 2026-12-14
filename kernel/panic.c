@@ -78,6 +78,11 @@ unsigned long panic_print;
 
 static int panic_force_cpu = -1;
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_fatal(const char *kind, const char *reason,
+				unsigned long code, unsigned long pc, unsigned long lr);
+#endif
+
 ATOMIC_NOTIFIER_HEAD(panic_notifier_list);
 
 EXPORT_SYMBOL(panic_notifier_list);
@@ -647,6 +652,9 @@ void vpanic(const char *fmt, va_list args)
 	if (len && buf[len - 1] == '\n')
 		buf[len - 1] = '\0';
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_fatal("KERNEL PANIC", buf, 0, 0, 0);
+#endif
 	pr_emerg("Kernel panic - not syncing: %s\n", buf);
 	/*
 	 * Avoid nested stack-dumping if a panic occurs during oops processing

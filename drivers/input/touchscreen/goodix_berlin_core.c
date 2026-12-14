@@ -31,11 +31,15 @@
 #include <linux/input/touchscreen.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
+#include <linux/clk.h>
 #include <linux/regulator/consumer.h>
 #include <linux/sizes.h>
 #include <linux/unaligned.h>
 
+#include <linux/of.h>
+
 #include "goodix_berlin.h"
+#include "goodix_berlin_hbp.h"
 
 #define GOODIX_BERLIN_MAX_TOUCH			10
 
@@ -166,6 +170,9 @@ struct goodix_berlin_core {
 	struct regmap *regmap;
 	struct regulator *avdd;
 	struct regulator *vddio;
+	/* EXP-099c: vendor drives RPMH_DIV_CLK1 into the touch ASIC
+	 * (clock-names = "bb_clk4"); mainline never enabled it. */
+	struct clk *clk;
 	struct gpio_desc *reset_gpio;
 	struct touchscreen_properties props;
 	struct goodix_berlin_fw_version fw_version;
@@ -174,6 +181,9 @@ struct goodix_berlin_core {
 
 	/* Runtime parameters extracted from IC_INFO buffer  */
 	u32 touch_data_addr;
+	u32 frame_data_addr;
+	u16 frame_data_head_len;
+	struct goodix_hbp *hbp;
 
 	const struct goodix_berlin_ic_data *ic_data;
 
@@ -250,9 +260,17 @@ static int goodix_berlin_power_on(struct goodix_berlin_core *cd)
 {
 	int error;
 
+	/* EXP-099c: clock first, then rails (vendor order). */
+	error = clk_prepare_enable(cd->clk);
+	if (error) {
+		dev_err(cd->dev, "Failed to enable reference clock: %d\n", error);
+		return error;
+	}
+
 	error = regulator_enable(cd->vddio);
 	if (error) {
 		dev_err(cd->dev, "Failed to enable vddio: %d\n", error);
+		clk_disable_unprepare(cd->clk);
 		return error;
 	}
 
@@ -295,6 +313,8 @@ static void goodix_berlin_power_off(struct goodix_berlin_core *cd)
 	gpiod_set_value_cansleep(cd->reset_gpio, 1);
 	regulator_disable(cd->avdd);
 	regulator_disable(cd->vddio);
+	/* EXP-099c power off */
+	clk_disable_unprepare(cd->clk);
 }
 
 static int goodix_berlin_read_version(struct goodix_berlin_core *cd)
@@ -348,7 +368,12 @@ static int goodix_berlin_parse_ic_info(struct goodix_berlin_core *cd,
 #undef ADVANCE_LE16_PARAMS
 
 	misc = (struct goodix_berlin_ic_info_misc *)&data[offset];
+	if (offsetofend(struct goodix_berlin_ic_info_misc, touch_data_addr) > length - offset)
+		goto invalid_offset;
+
 	cd->touch_data_addr = le32_to_cpu(misc->touch_data_addr);
+	cd->frame_data_addr = le32_to_cpu(misc->frame_data_addr);
+	cd->frame_data_head_len = le16_to_cpu(misc->frame_data_head_len);
 
 	return 0;
 
@@ -518,6 +543,11 @@ static irqreturn_t goodix_berlin_irq(int irq, void *data)
 {
 	struct goodix_berlin_core *cd = data;
 	int error;
+
+	if (cd->hbp) {
+		goodix_hbp_capture(cd->hbp, cd->regmap);
+		return IRQ_HANDLED;
+	}
 
 	/*
 	 * First, read buffer with space for 2 touch events:
@@ -761,6 +791,12 @@ int goodix_berlin_probe(struct device *dev, int irq, const struct input_id *id,
 		return dev_err_probe(dev, PTR_ERR(cd->vddio),
 				     "Failed to request vddio regulator\n");
 
+	/* EXP-099c: optional reference clock (vendor "bb_clk4"). */
+	cd->clk = devm_clk_get_optional(dev, NULL);
+	if (IS_ERR(cd->clk))
+		return dev_err_probe(dev, PTR_ERR(cd->clk),
+				     "Failed to request reference clock\n");
+
 	error = goodix_berlin_power_on(cd);
 	if (error) {
 		dev_err(dev, "failed power on");
@@ -783,10 +819,19 @@ int goodix_berlin_probe(struct device *dev, int irq, const struct input_id *id,
 		return error;
 	}
 
-	error = goodix_berlin_input_dev_config(cd, id);
-	if (error) {
-		dev_err(dev, "failed set input device");
-		return error;
+	if (of_machine_is_compatible("oppo,opd2515") &&
+	    of_device_is_compatible(dev->of_node, "goodix,gt9966") &&
+	    !memcmp(cd->fw_version.patch_pid, "9966", 4) &&
+	    cd->frame_data_addr == GOODIX_HBP_FRAME_ADDR &&
+	    cd->frame_data_head_len == GOODIX_HBP_HEADER_SIZE) {
+		cd->hbp = goodix_hbp_register(dev);
+		if (IS_ERR(cd->hbp))
+			return dev_err_probe(dev, PTR_ERR(cd->hbp), "cannot register HBP capture\n");
+		dev_info(dev, "OPD2515 HBP frame capture ready\n");
+	} else {
+		error = goodix_berlin_input_dev_config(cd, id);
+		if (error)
+			return dev_err_probe(dev, error, "failed to set input device\n");
 	}
 
 	error = devm_request_threaded_irq(dev, cd->irq, NULL, goodix_berlin_irq,

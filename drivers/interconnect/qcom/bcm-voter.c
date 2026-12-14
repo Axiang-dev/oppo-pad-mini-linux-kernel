@@ -6,6 +6,7 @@
 #include <linux/interconnect-provider.h>
 #include <linux/list_sort.h>
 #include <linux/module.h>
+#include <linux/opd2515_icc_trace.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 
@@ -264,7 +265,9 @@ void qcom_icc_bcm_get_bw(struct bcm_voter *voter,
 
 	mutex_lock(&voter->lock);
 
+	OPD_COMMIT_LOG("BCM READ %s ADDR %X", bcm->name, cmd.addr);
 	ret = rpmh_read(voter->dev, &cmd);
+	OPD_COMMIT_LOG("BCM READ RET %s %d", bcm->name, ret);
 	if (ret) {
 		pr_err("Error sending AMC RPMH requests (%d)\n", ret);
 		goto out;
@@ -307,14 +310,18 @@ int qcom_icc_bcm_voter_commit(struct bcm_voter *voter)
 	if (!voter)
 		return 0;
 
+	OPD_COMMIT_LOG("COMMIT LOCK");
 	mutex_lock(&voter->lock);
+	OPD_COMMIT_LOG("COMMIT LOCKED");
 	list_for_each_entry(bcm, &voter->commit_list, list) {
+		OPD_COMMIT_LOG("COMMIT BCM %s", bcm->name);
 		if (bcm->enable_mask)
 			bcm_aggregate_mask(bcm);
 		else
 			bcm_aggregate(bcm);
 	}
 
+	OPD_COMMIT_LOG("COMMIT SORT");
 	/*
 	 * Pre sort the BCMs based on VCD for ease of generating a command list
 	 * that groups the BCMs with the same VCD together. VCDs are numbered
@@ -329,14 +336,19 @@ int qcom_icc_bcm_voter_commit(struct bcm_voter *voter)
 	 * Construct the command list based on a pre ordered list of BCMs
 	 * based on VCD.
 	 */
+	OPD_COMMIT_LOG("COMMIT AMC BUILD");
 	tcs_list_gen(voter, QCOM_ICC_BUCKET_AMC, cmds, commit_idx);
+	OPD_COMMIT_LOG("COMMIT AMC BUILT %d", commit_idx[0]);
 	if (!commit_idx[0])
 		goto out;
 
+	OPD_COMMIT_LOG("COMMIT INVALIDATE");
 	rpmh_invalidate(voter->dev);
 
+	OPD_COMMIT_LOG("COMMIT AMC WRITE ADDR %X WAIT %u", cmds[0].addr, (unsigned int)cmds[0].wait);
 	ret = rpmh_write_batch(voter->dev, RPMH_ACTIVE_ONLY_STATE,
 			       cmds, commit_idx);
+	OPD_COMMIT_LOG("COMMIT AMC RET %d", ret);
 	if (ret) {
 		pr_err("Error sending AMC RPMH requests (%d)\n", ret);
 		goto out;
@@ -365,17 +377,23 @@ int qcom_icc_bcm_voter_commit(struct bcm_voter *voter)
 
 	list_sort(NULL, &voter->commit_list, cmp_vcd);
 
+	OPD_COMMIT_LOG("COMMIT WAKE BUILD");
 	tcs_list_gen(voter, QCOM_ICC_BUCKET_WAKE, cmds, commit_idx);
 
+	OPD_COMMIT_LOG("COMMIT WAKE WRITE");
 	ret = rpmh_write_batch(voter->dev, RPMH_WAKE_ONLY_STATE, cmds, commit_idx);
+	OPD_COMMIT_LOG("COMMIT WAKE RET %d", ret);
 	if (ret) {
 		pr_err("Error sending WAKE RPMH requests (%d)\n", ret);
 		goto out;
 	}
 
+	OPD_COMMIT_LOG("COMMIT SLEEP BUILD");
 	tcs_list_gen(voter, QCOM_ICC_BUCKET_SLEEP, cmds, commit_idx);
 
+	OPD_COMMIT_LOG("COMMIT SLEEP WRITE");
 	ret = rpmh_write_batch(voter->dev, RPMH_SLEEP_STATE, cmds, commit_idx);
+	OPD_COMMIT_LOG("COMMIT SLEEP RET %d", ret);
 	if (ret) {
 		pr_err("Error sending SLEEP RPMH requests (%d)\n", ret);
 		goto out;
@@ -385,6 +403,7 @@ out:
 	list_for_each_entry_safe(bcm, bcm_tmp, &voter->commit_list, list)
 		list_del_init(&bcm->list);
 
+	OPD_COMMIT_LOG("COMMIT UNLOCK RET %d", ret);
 	mutex_unlock(&voter->lock);
 	return ret;
 }

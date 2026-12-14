@@ -29,6 +29,13 @@
 #include "ufshcd-pltfrm.h"
 #include "ufs-qcom.h"
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#define OPD_UFS_LOG(...) opd2515_visual_log(__VA_ARGS__)
+#else
+#define OPD_UFS_LOG(...) do { } while (0)
+#endif
+
 #define MCQ_QCFGPTR_MASK	GENMASK(7, 0)
 #define MCQ_QCFGPTR_UNIT	0x200
 #define MCQ_SQATTR_OFFSET(c) \
@@ -535,7 +542,9 @@ static int ufs_qcom_power_up_sequence(struct ufs_hba *hba)
 	mode = host_params->hs_rate == PA_HS_MODE_B ? PHY_MODE_UFS_HS_B : PHY_MODE_UFS_HS_A;
 
 	/* Reset UFS Host Controller and PHY */
+	OPD_UFS_LOG("UFS POWER HOST RESET");
 	ret = ufs_qcom_host_reset(hba);
+	OPD_UFS_LOG("UFS POWER HOST RESET RET %d", ret);
 	if (ret)
 		return ret;
 
@@ -544,26 +553,34 @@ static int ufs_qcom_power_up_sequence(struct ufs_hba *hba)
 
 
 	/* phy initialization - calibrate the phy */
+	OPD_UFS_LOG("UFS POWER PHY INIT");
 	ret = phy_init(phy);
+	OPD_UFS_LOG("UFS POWER PHY INIT RET %d", ret);
 	if (ret) {
 		dev_err(hba->dev, "%s: phy init failed, ret = %d\n",
 			__func__, ret);
 		return ret;
 	}
 
+	OPD_UFS_LOG("UFS POWER PHY MODE");
 	ret = phy_set_mode_ext(phy, mode, host->phy_gear);
+	OPD_UFS_LOG("UFS POWER PHY MODE RET %d", ret);
 	if (ret)
 		goto out_disable_phy;
 
 	/* power on phy - start serdes and phy's power and clocks */
+	OPD_UFS_LOG("UFS POWER PHY ON");
 	ret = phy_power_on(phy);
+	OPD_UFS_LOG("UFS POWER PHY ON RET %d", ret);
 	if (ret) {
 		dev_err(hba->dev, "%s: phy power on failed, ret = %d\n",
 			__func__, ret);
 		goto out_disable_phy;
 	}
 
+	OPD_UFS_LOG("UFS POWER PHY CAL");
 	ret = phy_calibrate(phy);
+	OPD_UFS_LOG("UFS POWER PHY CAL RET %d", ret);
 	if (ret) {
 		dev_err(hba->dev, "Failed to calibrate PHY: %d\n", ret);
 		goto out_disable_phy;
@@ -1603,6 +1620,7 @@ static int ufs_qcom_icc_init(struct ufs_qcom_host *host)
 static int ufs_qcom_init(struct ufs_hba *hba)
 {
 	int err;
+	int setup_ret;
 	struct device *dev = hba->dev;
 	struct ufs_qcom_host *host;
 	struct ufs_clk_info *clki;
@@ -1616,8 +1634,11 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	host->hba = hba;
 	ufshcd_set_variant(hba, host);
 
+	OPD_UFS_LOG("UFS QCOM INIT");
 	/* Setup the optional reset control of HCI */
+	OPD_UFS_LOG("UFS QCOM RESET GET");
 	host->core_reset = devm_reset_control_get_optional(hba->dev, "rst");
+	OPD_UFS_LOG("UFS QCOM RESET RET %ld", PTR_ERR_OR_ZERO(host->core_reset));
 	if (IS_ERR(host->core_reset)) {
 		err = dev_err_probe(dev, PTR_ERR(host->core_reset),
 				    "Failed to get reset control\n");
@@ -1634,19 +1655,25 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 		dev_warn(dev, "Failed to register reset controller\n");
 
 	if (!has_acpi_companion(dev)) {
+		OPD_UFS_LOG("UFS QCOM PHY GET");
 		host->generic_phy = devm_phy_get(dev, "ufsphy");
+		OPD_UFS_LOG("UFS QCOM PHY RET %ld", PTR_ERR_OR_ZERO(host->generic_phy));
 		if (IS_ERR(host->generic_phy)) {
 			err = dev_err_probe(dev, PTR_ERR(host->generic_phy), "Failed to get PHY\n");
 			goto out_variant_clear;
 		}
 	}
 
+	OPD_UFS_LOG("UFS QCOM ICC INIT");
 	err = ufs_qcom_icc_init(host);
+	OPD_UFS_LOG("UFS QCOM ICC RET %d", err);
 	if (err)
 		goto out_variant_clear;
 
+	OPD_UFS_LOG("UFS QCOM GPIO GET");
 	host->device_reset = devm_gpiod_get_optional(dev, "reset",
-						     GPIOD_OUT_HIGH);
+					     GPIOD_OUT_HIGH);
+	OPD_UFS_LOG("UFS QCOM GPIO RET %ld", PTR_ERR_OR_ZERO(host->device_reset));
 	if (IS_ERR(host->device_reset)) {
 		err = dev_err_probe(dev, PTR_ERR(host->device_reset),
 				    "Failed to acquire device reset gpio\n");
@@ -1655,6 +1682,8 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 
 	ufs_qcom_get_controller_revision(hba, &host->hw_ver.major,
 		&host->hw_ver.minor, &host->hw_ver.step);
+	OPD_UFS_LOG("UFS QCOM REV %x.%x.%x", host->hw_ver.major,
+		    host->hw_ver.minor, host->hw_ver.step);
 
 	host->dev_ref_clk_ctrl_mmio = hba->mmio_base + REG_UFS_CFG1;
 	host->dev_ref_clk_en_mask = BIT(26);
@@ -1664,7 +1693,9 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 			clki->keep_link_active = true;
 	}
 
+	OPD_UFS_LOG("UFS QCOM LANE CLKS");
 	err = ufs_qcom_init_lane_clks(host);
+	OPD_UFS_LOG("UFS QCOM LANE RET %d", err);
 	if (err)
 		goto out_variant_clear;
 
@@ -1674,11 +1705,15 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	ufs_qcom_set_phy_gear(host);
 	ufs_qcom_parse_gear_limits(hba);
 
+	OPD_UFS_LOG("UFS QCOM ICE INIT");
 	err = ufs_qcom_ice_init(host);
+	OPD_UFS_LOG("UFS QCOM ICE RET %d", err);
 	if (err)
 		goto out_variant_clear;
 
-	ufs_qcom_setup_clocks(hba, true, POST_CHANGE);
+	OPD_UFS_LOG("UFS QCOM CLOCKS ON");
+	setup_ret = ufs_qcom_setup_clocks(hba, true, POST_CHANGE);
+	OPD_UFS_LOG("UFS QCOM CLOCKS RET %d", setup_ret);
 
 	ufs_qcom_get_default_testbus_cfg(host);
 	err = ufs_qcom_testbus_config(host);
@@ -1690,6 +1725,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	if (drvdata && drvdata->no_phy_retention)
 		hba->spm_lvl = UFS_PM_LVL_5;
 
+	OPD_UFS_LOG("UFS QCOM INIT DONE");
 	return 0;
 
 out_variant_clear:
@@ -3013,8 +3049,10 @@ static int ufs_qcom_probe(struct platform_device *pdev)
 	else
 		vops = &ufs_hba_qcom_vops;
 
+	OPD_UFS_LOG("UFS QCOM PROBE");
 	/* Perform generic probe */
 	err = ufshcd_pltfrm_init(pdev, vops);
+	OPD_UFS_LOG("UFS QCOM PROBE RET %d", err);
 	if (err)
 		return dev_err_probe(dev, err, "ufshcd_pltfrm_init() failed\n");
 

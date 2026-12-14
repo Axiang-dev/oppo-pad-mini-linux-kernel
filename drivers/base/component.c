@@ -516,6 +516,18 @@ int component_master_add_with_match(struct device *parent,
 	struct aggregate_device *adev;
 	int ret;
 
+	/*
+	 * A display driver can legitimately have no connector component when
+	 * its output pipeline is intentionally disabled. Treat that as an empty
+	 * match so the aggregate driver can still register its KMS device.
+	 */
+	if (!match) {
+		dev_info(parent, "registering aggregate driver with no components\n");
+		match = devm_kzalloc(parent, sizeof(*match), GFP_KERNEL);
+		if (!match)
+			return -ENOMEM;
+	}
+
 	/* Reallocate the match array for its true size */
 	ret = component_match_realloc(match, match->num);
 	if (ret)

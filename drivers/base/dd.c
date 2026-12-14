@@ -29,6 +29,9 @@
 #include <linux/pm_runtime.h>
 #include <linux/pinctrl/devinfo.h>
 #include <linux/slab.h>
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#endif
 
 #include "base.h"
 #include "power/power.h"
@@ -83,6 +86,11 @@ static void deferred_probe_work_func(struct work_struct *work)
 {
 	struct device *dev;
 	struct device_private *private;
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	bool first_retry = true;
+
+	opd2515_visual_log("DEFER WORK ENTER");
+#endif
 	/*
 	 * This block processes every device in the deferred 'active' list.
 	 * Each device is removed from the active list and passed to
@@ -119,9 +127,18 @@ static void deferred_probe_work_func(struct work_struct *work)
 		 * the list is a good order for suspend but deferred
 		 * probe makes that very unsafe.
 		 */
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+		if (first_retry) {
+			opd2515_visual_log("DEFER FIRST DEVICE %s", dev_name(dev));
+			first_retry = false;
+		}
+#endif
 		device_pm_move_to_tail(dev);
 
 		dev_dbg(dev, "Retrying from deferred list\n");
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+		opd2515_visual_log("RETRY %s", dev_name(dev));
+#endif
 		bus_probe_device_deferred(dev);
 		mutex_lock(&deferred_probe_mutex);
 
@@ -340,13 +357,25 @@ void deferred_probe_extend_timeout(void)
  */
 static int deferred_probe_initcall(void)
 {
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_log("DEFER ENTER");
+#endif
 	debugfs_create_file("devices_deferred", 0444, NULL, NULL,
 			    &deferred_devs_fops);
 
 	driver_deferred_probe_enable = true;
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_log("DEFER ENABLED");
+#endif
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_log("DEFER FIRST QUEUE");
+#endif
 	driver_deferred_probe_trigger();
 	/* Sort as many dependencies as possible before exiting initcalls */
 	flush_work(&deferred_probe_work);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_log("DEFER FIRST FLUSH DONE");
+#endif
 	initcalls_done = true;
 
 	if (!IS_ENABLED(CONFIG_MODULES))
@@ -358,6 +387,9 @@ static int deferred_probe_initcall(void)
 	 */
 	driver_deferred_probe_trigger();
 	flush_work(&deferred_probe_work);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_log("DEFER SECOND FLUSH DONE");
+#endif
 
 	if (driver_deferred_probe_timeout > 0) {
 		schedule_delayed_work(&deferred_probe_timeout_work,

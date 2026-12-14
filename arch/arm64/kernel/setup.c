@@ -27,6 +27,7 @@
 #include <linux/panic_notifier.h>
 #include <linux/proc_fs.h>
 #include <linux/memblock.h>
+#include <linux/libfdt.h>
 #include <linux/of_fdt.h>
 #include <linux/efi.h>
 #include <linux/psci.h>
@@ -167,14 +168,45 @@ static void __init smp_build_mpidr_hash(void)
 		pr_warn("Large number of MPIDR hash buckets detected\n");
 }
 
+#ifdef CONFIG_ARM64_BUILTIN_FDT
+extern char __builtin_fdt[], __builtin_fdt_end[];
+
+#include "opd2515_fdt_memory.h"
+
+static void * __init builtin_fdt_with_memory(void *boot_fdt)
+{
+	int err = opd2515_fdt_memory(__builtin_fdt, boot_fdt,
+				   __builtin_fdt_end - __builtin_fdt);
+	if (err)
+		panic("OPD2515: refusing unverified RAM handoff: %d", err);
+	pr_info("OPD2515: imported bootloader RAM map and memreserve table\n");
+	return __builtin_fdt;
+}
+#endif /* CONFIG_ARM64_BUILTIN_FDT */
+
 static void __init setup_machine_fdt(phys_addr_t dt_phys)
 {
 	int size = 0;
 	void *dt_virt = fixmap_remap_fdt(dt_phys, &size, PAGE_KERNEL);
+	bool builtin = false;
 	const char *name;
 
 	if (dt_virt)
 		memblock_reserve(dt_phys, size);
+
+#ifdef CONFIG_ARM64_BUILTIN_FDT
+	{
+		void *own = builtin_fdt_with_memory(dt_virt);
+
+		if (own) {
+			dt_virt = own;
+			dt_phys = __pa_symbol(__builtin_fdt);
+			builtin = true;
+		} else {
+			pr_warn("builtin FDT is unusable, falling back to the bootloader's\n");
+		}
+	}
+#endif
 
 	/*
 	 * dt_virt is a fixmap address, hence __pa(dt_virt) can't be used.
@@ -196,8 +228,13 @@ static void __init setup_machine_fdt(phys_addr_t dt_phys)
 			cpu_relax();
 	}
 
-	/* Early fixups are done, map the FDT as read-only now */
-	fixmap_remap_fdt(dt_phys, &size, PAGE_KERNEL_RO);
+	/*
+	 * Early fixups are done, map the FDT as read-only now. The built-in
+	 * FDT was never in the fixmap, and remapping the slot to another
+	 * physical address is a BUG() in init_pte().
+	 */
+	if (!builtin)
+		fixmap_remap_fdt(dt_phys, &size, PAGE_KERNEL_RO);
 
 	name = of_flat_dt_get_machine_name();
 	if (!name)
@@ -278,6 +315,15 @@ u64 cpu_logical_map(unsigned int cpu)
 	return __cpu_logical_map[cpu];
 }
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_entry_probe(phys_addr_t boot_fdt);
+extern void opd2515_visual_mark(unsigned int stage);
+#endif
+
+#ifdef CONFIG_OPD2515_EARLY_LOG
+extern void opd2515_early_log_start(void);
+#endif
+
 void __init __no_sanitize_address setup_arch(char **cmdline_p)
 {
 	setup_initial_init_mm(_text, _etext, _edata, _end);
@@ -288,8 +334,21 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 
 	early_fixmap_init();
 	early_ioremap_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_entry_probe(__fdt_pointer);
+	opd2515_visual_mark(1);
+#endif
+#ifdef CONFIG_OPD2515_EARLY_LOG
+	opd2515_early_log_start();
+#endif
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(2);
+#endif
 	setup_machine_fdt(__fdt_pointer);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(3);
+#endif
 
 	/*
 	 * Initialise the static keys early as they may be enabled by the
@@ -332,6 +391,9 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 	arm64_memblock_init();
 
 	paging_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(4);
+#endif
 
 	acpi_table_upgrade();
 

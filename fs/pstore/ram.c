@@ -720,6 +720,10 @@ static int ramoops_parse_dt(struct platform_device *pdev,
 	return 0;
 }
 
+#ifdef CONFIG_OPD2515_EARLY_LOG
+extern void opd2515_early_log_stop(phys_addr_t address);
+#endif
+
 static int ramoops_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -755,6 +759,9 @@ static int ramoops_probe(struct platform_device *pdev)
 		goto fail_out;
 	}
 
+#ifdef CONFIG_OPD2515_EARLY_LOG
+	opd2515_early_log_stop(pdata->mem_address);
+#endif
 	if (!pdata->mem_size || (!pdata->record_size && !pdata->console_size &&
 			!pdata->ftrace_size && !pdata->pmsg_size)) {
 		pr_err("The memory size and the record/console size must be "

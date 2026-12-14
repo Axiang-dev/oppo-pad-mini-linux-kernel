@@ -1,0 +1,33 @@
+name: OPD2515 ARM64 kernel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install ARM64 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            bc bison build-essential cpio device-tree-compiler flex \
+            gcc-aarch64-linux-gnu libelf-dev libssl-dev
+      - name: Build OPD2515 kernel and modules
+        run: bash tools/opd2515/build-ci.sh "$RUNNER_TEMP/opd2515-build"
+      - name: Save compile-test artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: opd2515-arm64-compile-test
+          path: ${{ runner.temp }}/opd2515-build/artifacts/
+          if-no-files-found: error

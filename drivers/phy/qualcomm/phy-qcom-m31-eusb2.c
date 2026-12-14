@@ -119,6 +119,7 @@ struct m31eusb2_phy {
 	enum phy_mode			 mode;
 
 	struct regulator_bulk_data	 *vregs;
+	struct regulator		 *vdd_refgen;
 	struct clk			 *clk;
 	struct reset_control		 *reset;
 
@@ -184,10 +185,17 @@ static int m31eusb2_phy_init(struct phy *uphy)
 	const struct m31_eusb2_priv_data *data = phy->data;
 	int ret;
 
+	/* Some boards supply the reference generator separately. */
+	if (phy->vdd_refgen) {
+		ret = regulator_enable(phy->vdd_refgen);
+		if (ret)
+			return ret;
+	}
+
 	ret = regulator_bulk_enable(M31_EUSB_NUM_VREGS, phy->vregs);
 	if (ret) {
 		dev_err(&uphy->dev, "failed to enable regulator, %d\n", ret);
-		return ret;
+		goto disable_refgen;
 	}
 
 	ret = phy_init(phy->repeater);
@@ -220,6 +228,9 @@ disable_repeater:
 	phy_exit(phy->repeater);
 disable_vreg:
 	regulator_bulk_disable(M31_EUSB_NUM_VREGS, phy->vregs);
+disable_refgen:
+	if (phy->vdd_refgen)
+		regulator_disable(phy->vdd_refgen);
 
 	return ret;
 }
@@ -231,6 +242,8 @@ static int m31eusb2_phy_exit(struct phy *uphy)
 	clk_disable_unprepare(phy->clk);
 	regulator_bulk_disable(M31_EUSB_NUM_VREGS, phy->vregs);
 	phy_exit(phy->repeater);
+	if (phy->vdd_refgen)
+		regulator_disable(phy->vdd_refgen);
 
 	return 0;
 }
@@ -282,6 +295,14 @@ static int m31eusb2_phy_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(dev, ret,
 				"failed to get regulator supplies\n");
+
+	phy->vdd_refgen = devm_regulator_get_optional(dev, "vdd-refgen");
+	if (IS_ERR(phy->vdd_refgen)) {
+		if (PTR_ERR(phy->vdd_refgen) != -ENODEV)
+			return dev_err_probe(dev, PTR_ERR(phy->vdd_refgen),
+					     "failed to get reference generator supply\n");
+		phy->vdd_refgen = NULL;
+	}
 
 	phy_set_drvdata(phy->phy, phy);
 

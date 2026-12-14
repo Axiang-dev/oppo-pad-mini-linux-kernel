@@ -2168,3 +2168,12 @@ config ARCH_HAS_SYNC_CORE_BEFORE_USERMODE
 # <asm/syscall_wrapper.h>.
 config ARCH_HAS_SYSCALL_WRAPPER
 	def_bool n
+
+
+config OPD2515_PERSISTENT_LOG
+	bool "OPD2515 persistent early-boot log in oplusreserve5"
+	depends on BLOCK && EFI_PARTITION
+	help
+	  Keep a static UNIXNULG-compatible boot log in RAM and write it to
+	  the final 4 MiB of the oplusreserve5 partition after block devices
+	  appear. Diagnostic only. Do not target userdata or logfs.

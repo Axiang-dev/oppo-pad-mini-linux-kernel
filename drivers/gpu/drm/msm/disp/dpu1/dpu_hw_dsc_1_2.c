@@ -124,6 +124,14 @@ static void dpu_hw_dsc_config_1_2(struct dpu_hw_dsc *hw_dsc,
 
 	data |= (_dsc_calc_output_buf_max_addr(hw_dsc, num_active_slice_per_enc) << 18);
 
+	/*
+	 * FULL_ICH_PREC is required for 10 bpc DSC on DPU 10 and newer.
+	 * Without it the XN254 compressed stream decodes as black while all
+	 * upstream frame-completion and TE events still advance normally.
+	 */
+	if (dsc->bits_per_component > 8)
+		data |= BIT(12);
+
 	DPU_REG_WRITE(hw, sblk->enc.base + ENC_DF_CTRL, data);
 
 	data = (dsc->dsc_version_minor & 0xf) << 28;

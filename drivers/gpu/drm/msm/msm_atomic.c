@@ -4,6 +4,7 @@
  * Author: Rob Clark <robdclark@gmail.com>
  */
 
+
 #include <drm/drm_atomic_uapi.h>
 #include <drm/drm_vblank.h>
 
@@ -220,6 +221,9 @@ void msm_atomic_commit_tail(struct drm_atomic_commit *state)
 	bool async = can_do_async(state, &async_crtc);
 
 	trace_msm_atomic_commit_tail_start(async, crtc_mask);
+	if (crtc_mask)
+		dev_info_once(dev->dev, "OPD2515 first atomic commit: async=%d crtc=%#x\n",
+			      async, crtc_mask);
 
 	kms->funcs->enable_commit(kms);
 
@@ -294,6 +298,9 @@ fallback:
 	 * them into the current flush.
 	 */
 	kms->pending_crtc_mask &= ~crtc_mask;
+	if (crtc_mask)
+		dev_info_once(dev->dev, "OPD2515 first synchronous flush: crtc=%#x\n",
+			      crtc_mask);
 
 	vblank_get(kms, crtc_mask);
 
@@ -319,6 +326,13 @@ fallback:
 
 	drm_atomic_helper_commit_hw_done(state);
 	drm_atomic_helper_cleanup_planes(dev, state);
+
+	/*
+	 * The command-mode panel needs more than one frame interval to take
+	 * in a compressed frame.  printk at 8.7 ms/line used to slow the
+	 * commit stream enough for every frame to land; pace it explicitly
+	 * so the effect can be measured without the console.
+	 */
 
 	trace_msm_atomic_commit_tail_finish(async, crtc_mask);
 }

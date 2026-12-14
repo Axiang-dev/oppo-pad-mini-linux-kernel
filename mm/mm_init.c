@@ -42,6 +42,9 @@
 #include "vmalloc.h"
 
 #include <asm/setup.h>
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void __init opd2515_visual_mark(unsigned int stage);
+#endif
 
 #ifndef CONFIG_NUMA
 unsigned long max_mapnr;
@@ -2318,25 +2321,43 @@ void __init page_alloc_init_late(void)
 	files_maxfiles_init();
 #endif
 	hugetlb_bootmem_struct_page_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(34);
+#endif
 
 	/* Accounting of total+free memory is stable at this point. */
 	mem_init_print_info();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(35);
+#endif
 	buffer_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(36);
+#endif
 
 	/* Discard memblock private memory */
 	memblock_discard();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(37);
+#endif
 
 	for_each_node_state(nid, N_MEMORY)
 		shuffle_free_memory(NODE_DATA(nid));
 
 	for_each_populated_zone(zone)
 		set_zone_contiguous(zone);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(38);
+#endif
 
 	/* Initialize page ext after all struct pages are initialized. */
 	if (deferred_struct_pages)
 		page_ext_init();
 
 	page_alloc_sysctl_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(39);
+#endif
 }
 
 /*

@@ -38,6 +38,7 @@ struct device_node;
 struct drm_bridge;
 struct drm_connector;
 struct drm_device;
+struct drm_display_mode;
 struct drm_panel_follower;
 struct drm_panel;
 struct display_timing;
@@ -148,6 +149,15 @@ struct drm_panel_funcs {
 	 * Allows panels to create panels-specific debugfs files.
 	 */
 	void (*debugfs_init)(struct drm_panel *panel, struct dentry *root);
+
+	/**
+	 * @mode_set:
+	 *
+	 * Remember the selected mode before prepare. This optional callback
+	 * runs before the display link is enabled and must not send commands.
+	 */
+	void (*mode_set)(struct drm_panel *panel,
+			 const struct drm_display_mode *mode);
 };
 
 struct drm_panel_follower_funcs {

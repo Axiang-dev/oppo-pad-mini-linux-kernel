@@ -2515,6 +2515,41 @@ config ARM64_CONTPTE
 	  bit, for any mappings that meet the size and alignment requirements.
 	  This reduces TLB pressure and improves performance.
 
+config ARM64_BUILTIN_FDT
+	bool "Carry a devicetree inside the kernel image"
+	depends on OF
+	help
+	  Use a devicetree built into the kernel instead of the one the
+	  bootloader passes in x0, keeping only /memory from the bootloader's
+	  tree so the real RAM map and its carve-outs are still honoured.
+
+	  This exists for boards whose bootloader cannot be made to hand over
+	  a usable devicetree: Android boot image headers v3 and later have no
+	  room for one, and the vendor tree that arrives instead describes a
+	  downstream kernel. Saying yes here removes that dependency entirely.
+
+	  If unsure, say N.
+
+config OPD2515_VISUAL_ENTRY
+	bool "OPD2515 reserved splash RAM entry marker"
+	depends on ARM64_BUILTIN_FDT && ARM64_4K_PAGES
+	help
+	  Temporary diagnostic for this board's measured splash RAM range.
+	  Paints white without touching display registers. Visibility depends
+	  on firmware scanout/refresh and is not guaranteed on command panels.
+
+config OPD2515_EARLY_LOG
+	bool "OPD2515 fixed RAM diagnostic console"
+	depends on ARM64_BUILTIN_FDT && ARM64_4K_PAGES && PSTORE_RAM=y
+	help
+	  Temporary board-specific instrumentation. Only for the verified
+	  OPD2515 RAM map. Not a general console or another board's setting.
+
+config ARM64_BUILTIN_FDT_NAME
+	string "Built-in devicetree (path under arch/arm64/boot/dts/)"
+	depends on ARM64_BUILTIN_FDT
+	default "qcom/molokai-oppo-opd2515-diag.dtb"
+
 endmenu # "Kernel Features"
 
 menu "Boot options"

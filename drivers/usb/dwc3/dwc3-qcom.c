@@ -20,6 +20,16 @@
 #include <linux/usb/hcd.h>
 #include <linux/usb.h>
 #include "core.h"
+
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#define OPD_USB_LOG(device, ...) do { \
+	if (device && !strcmp(dev_name(device), "a600000.usb")) \
+		opd2515_visual_log(__VA_ARGS__); \
+} while (0)
+#else
+#define OPD_USB_LOG(device, ...) do { } while (0)
+#endif
 #include "glue.h"
 
 /* USB QSCRATCH Hardware registers */
@@ -618,24 +628,30 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	bool			ignore_pipe_clk;
 	bool			wakeup_source;
 
+	OPD_USB_LOG(dev, "USB %s PROBE", dev_name(dev));
 	qcom = devm_kzalloc(&pdev->dev, sizeof(*qcom), GFP_KERNEL);
 	if (!qcom)
 		return -ENOMEM;
 
 	qcom->dev = &pdev->dev;
 
+	OPD_USB_LOG(dev, "USB RESET CTRL GET");
 	qcom->resets = devm_reset_control_array_get_optional_exclusive(dev);
+	OPD_USB_LOG(dev, "USB RESET CTRL RET %ld", PTR_ERR_OR_ZERO(qcom->resets));
 	if (IS_ERR(qcom->resets)) {
 		return dev_err_probe(&pdev->dev, PTR_ERR(qcom->resets),
 				     "failed to get resets\n");
 	}
 
+	OPD_USB_LOG(dev, "USB CLOCKS GET");
 	ret = devm_clk_bulk_get_all(&pdev->dev, &qcom->clks);
+	OPD_USB_LOG(dev, "USB CLOCKS RET %d", ret);
 	if (ret < 0)
 		return dev_err_probe(dev, ret, "failed to get clocks\n");
 	qcom->num_clocks = ret;
 
 	ret = reset_control_assert(qcom->resets);
+	OPD_USB_LOG(dev, "USB RESET ASSERT RET %d", ret);
 	if (ret) {
 		dev_err(&pdev->dev, "failed to assert resets, err=%d\n", ret);
 		return ret;
@@ -644,17 +660,21 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	usleep_range(10, 1000);
 
 	ret = reset_control_deassert(qcom->resets);
+	OPD_USB_LOG(dev, "USB RESET DEASSERT RET %d", ret);
 	if (ret) {
 		dev_err(&pdev->dev, "failed to deassert resets, err=%d\n", ret);
 		return ret;
 	}
 
 	ret = clk_bulk_prepare_enable(qcom->num_clocks, qcom->clks);
+	OPD_USB_LOG(dev, "USB CLOCK ENABLE RET %d", ret);
 	if (ret < 0)
 		return ret;
 
+	OPD_USB_LOG(dev, "USB RESOURCE GET");
 	r = platform_get_resource(pdev, IORESOURCE_MEM, 0);
 	if (!r) {
+		OPD_USB_LOG(dev, "USB RESOURCE MISSING");
 		ret = -EINVAL;
 		goto clk_disable;
 	}
@@ -662,6 +682,7 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	res.end = res.start + SDM845_QSCRATCH_BASE_OFFSET;
 
 	qcom->qscratch_base = devm_ioremap(dev, res.end, SDM845_QSCRATCH_SIZE);
+	OPD_USB_LOG(dev, "USB QSCRATCH MAP %d", qcom->qscratch_base ? 1 : 0);
 	if (!qcom->qscratch_base) {
 		dev_err(dev, "failed to map qscratch region\n");
 		ret = -ENOMEM;
@@ -669,6 +690,7 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	}
 
 	ret = dwc3_qcom_setup_irq(qcom, pdev);
+	OPD_USB_LOG(dev, "USB IRQ RET %d", ret);
 	if (ret) {
 		dev_err(dev, "failed to setup IRQs, err=%d\n", ret);
 		goto clk_disable;
@@ -705,13 +727,17 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	probe_data.res = &res;
 	probe_data.ignore_clocks_and_resets = true;
 	probe_data.properties = DWC3_DEFAULT_PROPERTIES;
+	OPD_USB_LOG(dev, "USB CORE PROBE");
 	ret = dwc3_core_probe(&probe_data);
+	OPD_USB_LOG(dev, "USB CORE RET %d", ret);
 	if (ret)  {
 		ret = dev_err_probe(dev, ret, "failed to register DWC3 Core\n");
 		goto clk_disable;
 	}
 
+	OPD_USB_LOG(dev, "USB INTERCONNECT INIT");
 	ret = dwc3_qcom_interconnect_init(qcom);
+	OPD_USB_LOG(dev, "USB INTERCONNECT RET %d", ret);
 	if (ret)
 		goto remove_core;
 
@@ -719,6 +745,7 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	device_init_wakeup(&pdev->dev, wakeup_source);
 
 	qcom->is_suspended = false;
+	OPD_USB_LOG(dev, "USB PROBE DONE");
 
 	return 0;
 
@@ -777,6 +804,26 @@ static int dwc3_qcom_pm_resume(struct device *dev)
 		return ret;
 
 	qcom->pm_suspended = false;
+
+	/*
+	 * The USB2-only clock route is required even when Type-C is detached.
+	 * Only restore the gadget VBUS override in the device role.
+	 */
+	if (of_machine_is_compatible("oppo,opd2515") &&
+	    device_property_read_bool(dev, "qcom,select-utmi-as-pipe-clk")) {
+		u32 cfg = readl(qcom->qscratch_base + QSCRATCH_GENERAL_CFG);
+		u32 phy = readl(qcom->qscratch_base + QSCRATCH_HS_PHY_CTRL);
+		u32 utmi_mask = PIPE_UTMI_CLK_SEL | PIPE3_PHYSTATUS_SW;
+		u32 vbus_mask = UTMI_OTG_VBUS_VALID | SW_SESSVLD_SEL;
+
+		dev_info(dev, "OPD2515 USB wake: Qscratch role=%d clock=%#x PHY=%#x\n",
+			 qcom->current_role, cfg, phy);
+		if ((cfg & (utmi_mask | PIPE_UTMI_CLK_DIS)) != utmi_mask)
+			dwc3_qcom_select_utmi_clk(qcom);
+		if (qcom->current_role == USB_ROLE_DEVICE &&
+		    (phy & vbus_mask) != vbus_mask)
+			dwc3_qcom_vbus_override_enable(qcom, true);
+	}
 
 	ret = dwc3_pm_resume(&qcom->dwc);
 	if (ret)

@@ -22,6 +22,10 @@ properties:
   compatible:
     oneOf:
       - items:
+          - const: oppo,opd2515-usb-pmic-glink
+          - const: oppo,opd2515-pmic-glink
+      - const: oppo,opd2515-pmic-glink
+      - items:
           - enum:
               - qcom,glymur-pmic-glink
               - qcom,kaanapali-pmic-glink

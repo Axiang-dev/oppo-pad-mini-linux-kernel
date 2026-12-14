@@ -171,6 +171,11 @@ void dump_kernel_instr(unsigned long kaddr)
 	printk(KERN_EMERG "Code: %s\n", str);
 }
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_fatal(const char *kind, const char *reason,
+				unsigned long code, unsigned long pc, unsigned long lr);
+#endif
+
 #define S_SMP " SMP"
 
 static int __die(const char *str, long err, struct pt_regs *regs)
@@ -214,6 +219,10 @@ void die(const char *str, struct pt_regs *regs, long err)
 
 	console_verbose();
 	bust_spinlocks(1);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	if (regs && !user_mode(regs))
+		opd2515_visual_fatal("ARM64 OOPS", str, err, regs->pc, regs->regs[30]);
+#endif
 	ret = __die(str, err, regs);
 
 	if (regs && kexec_should_crash(current))
@@ -941,6 +950,10 @@ void __noreturn arm64_serror_panic(struct pt_regs *regs, unsigned long esr)
 	if (regs)
 		__show_regs(regs);
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_fatal("ARM64 SERROR", esr_get_class_string(esr), esr,
+			    regs ? regs->pc : 0, regs ? regs->regs[30] : 0);
+#endif
 	nmi_panic(regs, "Asynchronous SError Interrupt");
 
 	cpu_park_loop();

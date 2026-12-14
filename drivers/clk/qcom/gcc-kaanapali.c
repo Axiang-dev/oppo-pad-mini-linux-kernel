@@ -5,6 +5,8 @@
 
 #include <linux/clk-provider.h>
 #include <linux/module.h>
+#include <linux/of.h>
+#include <linux/slab.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 
@@ -826,6 +828,23 @@ static struct clk_rcg2 gcc_qupv3_wrap2_s4_clk_src = {
 	.parent_map = gcc_parent_map_0,
 	.freq_tbl = ftbl_gcc_qupv3_wrap1_s0_clk_src,
 	.clkr.hw.init = &gcc_qupv3_wrap2_s4_clk_src_init,
+};
+
+static struct clk_init_data gcc_qupv3_wrap2_s6_clk_src_init = {
+	.name = "gcc_qupv3_wrap2_s6_clk_src",
+	.parent_data = gcc_parent_data_0,
+	.num_parents = ARRAY_SIZE(gcc_parent_data_0),
+	.flags = CLK_SET_RATE_PARENT,
+	.ops = &clk_rcg2_ops,
+};
+
+static struct clk_rcg2 gcc_qupv3_wrap2_s6_clk_src = {
+	.cmd_rcgr = 0x1e77c,
+	.mnd_width = 16,
+	.hid_width = 5,
+	.parent_map = gcc_parent_map_0,
+	.freq_tbl = ftbl_gcc_qupv3_wrap1_s0_clk_src,
+	.clkr.hw.init = &gcc_qupv3_wrap2_s6_clk_src_init,
 };
 
 static const struct freq_tbl ftbl_gcc_qupv3_wrap3_ibi_ctrl_0_clk_src[] = {
@@ -2343,6 +2362,24 @@ static struct clk_branch gcc_qupv3_wrap2_s4_clk = {
 	},
 };
 
+static struct clk_branch gcc_qupv3_wrap2_s6_clk = {
+	.halt_reg = 0x1e76c,
+	.halt_check = BRANCH_HALT_VOTED,
+	.clkr = {
+		.enable_reg = 0x52010,
+		.enable_mask = BIT(10),
+		.hw.init = &(const struct clk_init_data) {
+			.name = "gcc_qupv3_wrap2_s6_clk",
+			.parent_hws = (const struct clk_hw*[]) {
+				&gcc_qupv3_wrap2_s6_clk_src.clkr.hw,
+			},
+			.num_parents = 1,
+			.flags = CLK_SET_RATE_PARENT,
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
 static struct clk_branch gcc_qupv3_wrap3_core_2x_clk = {
 	.halt_reg = 0x2340c,
 	.halt_check = BRANCH_HALT_VOTED,
@@ -3518,7 +3555,40 @@ MODULE_DEVICE_TABLE(of, gcc_kaanapali_match_table);
 
 static int gcc_kaanapali_probe(struct platform_device *pdev)
 {
-	return qcom_cc_probe(pdev, &gcc_kaanapali_desc);
+	struct device *dev = &pdev->dev;
+	struct qcom_cc_driver_data *driver_data;
+	struct clk_rcg_dfs_data *dfs;
+	struct qcom_cc_desc *desc;
+	struct clk_regmap **clks;
+	static const struct clk_rcg_dfs_data se6_dfs =
+		DEFINE_RCG_DFS(gcc_qupv3_wrap2_s6_clk_src);
+
+	if (!of_machine_is_compatible("qcom,molokai"))
+		return qcom_cc_probe(pdev, &gcc_kaanapali_desc);
+
+	desc = devm_kmemdup(dev, &gcc_kaanapali_desc, sizeof(*desc), GFP_KERNEL);
+	driver_data = devm_kmemdup(dev, &gcc_kaanapali_driver_data,
+				  sizeof(*driver_data), GFP_KERNEL);
+	clks = devm_kcalloc(dev, GCC_QUPV3_WRAP2_S6_CLK_SRC + 1,
+			   sizeof(*clks), GFP_KERNEL);
+	dfs = devm_kcalloc(dev, ARRAY_SIZE(gcc_dfs_clocks) + 1,
+			  sizeof(*dfs), GFP_KERNEL);
+	if (!desc || !driver_data || !clks || !dfs)
+		return -ENOMEM;
+
+	memcpy(clks, gcc_kaanapali_clocks, sizeof(gcc_kaanapali_clocks));
+	clks[GCC_QUPV3_WRAP2_S6_CLK] = &gcc_qupv3_wrap2_s6_clk.clkr;
+	clks[GCC_QUPV3_WRAP2_S6_CLK_SRC] = &gcc_qupv3_wrap2_s6_clk_src.clkr;
+	desc->clks = clks;
+	desc->num_clks = GCC_QUPV3_WRAP2_S6_CLK_SRC + 1;
+
+	memcpy(dfs, gcc_dfs_clocks, sizeof(gcc_dfs_clocks));
+	dfs[ARRAY_SIZE(gcc_dfs_clocks)] = se6_dfs;
+	driver_data->dfs_rcgs = dfs;
+	driver_data->num_dfs_rcgs = ARRAY_SIZE(gcc_dfs_clocks) + 1;
+	desc->driver_data = driver_data;
+
+	return qcom_cc_probe(pdev, desc);
 }
 
 static struct platform_driver gcc_kaanapali_driver = {

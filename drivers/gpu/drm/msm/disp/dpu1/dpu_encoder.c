@@ -686,7 +686,8 @@ void dpu_encoder_update_topology(struct drm_encoder *drm_enc,
 		 */
 		WARN(topology->num_intf > 2,
 		     "DSC topology cannot support more than 2 interfaces\n");
-		if (topology->num_intf >= 2 || dpu_kms->catalog->dsc_count >= 2)
+		/* one DSC encoder for a single-interface panel */
+		if (topology->num_intf >= 2)
 			topology->num_dsc = 2;
 		else
 			topology->num_dsc = 1;

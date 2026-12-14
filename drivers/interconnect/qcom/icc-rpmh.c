@@ -9,6 +9,7 @@
 #include <linux/interconnect.h>
 #include <linux/interconnect-provider.h>
 #include <linux/module.h>
+#include <linux/opd2515_icc_trace.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
 #include <linux/slab.h>
@@ -16,6 +17,21 @@
 #include "bcm-voter.h"
 #include "icc-common.h"
 #include "icc-rpmh.h"
+
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#define OPD_ICC_LOG(...) opd2515_visual_log(__VA_ARGS__)
+#define OPD_ICC_NODE_LOG(device, qn, ...) do { \
+	if ((!strcmp(dev_name(device), "31100000.interconnect") && \
+	     !strcmp((qn)->name, "alm_gpu_tcu")) || \
+	    (!strcmp(dev_name(device), "1500000.interconnect") && \
+	     !strcmp((qn)->name, "qnm_gemnoc_cnoc"))) \
+		OPD_ICC_LOG(__VA_ARGS__); \
+} while (0)
+#else
+#define OPD_ICC_LOG(...) do { } while (0)
+#define OPD_ICC_NODE_LOG(device, qn, ...) do { (void)(qn); } while (0)
+#endif
 
 /* QNOC QoS */
 #define QOSGEN_MAINCTL_LO(p, qp)	(0x8 + (p->port_offsets[qp]))
@@ -61,6 +77,7 @@ void qcom_icc_pre_aggregate(struct icc_node *node)
 
 	qn = node->data;
 	qp = to_qcom_provider(node->provider);
+	OPD_ICC_NODE_LOG(qp->dev, qn, "ICC PREAGG %s", qn->name);
 
 	for (i = 0; i < QCOM_ICC_NUM_BUCKETS; i++) {
 		qn->sum_avg[i] = 0;
@@ -88,6 +105,7 @@ int qcom_icc_aggregate(struct icc_node *node, u32 tag, u32 avg_bw,
 	struct qcom_icc_node *qn;
 
 	qn = node->data;
+	OPD_ICC_NODE_LOG(node->provider->dev, qn, "ICC AGG %s", qn->name);
 
 	if (!tag)
 		tag = QCOM_ICC_TAG_ALWAYS;
@@ -118,10 +136,17 @@ EXPORT_SYMBOL_GPL(qcom_icc_aggregate);
  *
  * Return: 0 on success, or an error code otherwise
  */
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+/* Only the scoped boot probe task accesses this result. */
+static int opd2515_boot_vote_error;
+#endif
+
 int qcom_icc_set(struct icc_node *src, struct icc_node *dst)
 {
 	struct qcom_icc_provider *qp;
 	struct icc_node *node;
+	struct qcom_icc_node *qn;
+	int ret;
 
 	if (!src)
 		node = dst;
@@ -130,7 +155,17 @@ int qcom_icc_set(struct icc_node *src, struct icc_node *dst)
 
 	qp = to_qcom_provider(node->provider);
 
-	qcom_icc_bcm_voter_commit(qp->voter);
+	qn = node->data;
+	OPD_ICC_NODE_LOG(qp->dev, qn, "ICC SET %s", qn->name);
+	ret = qcom_icc_bcm_voter_commit(qp->voter);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	if (READ_ONCE(opd2515_icc_trace_task) == current) {
+		OPD_COMMIT_LOG("BOOT VOTE %s RET %d", qn->name, ret);
+		opd2515_boot_vote_error = ret;
+	}
+#endif
+	(void)ret;
+	OPD_ICC_NODE_LOG(qp->dev, qn, "ICC SET DONE %s", qn->name);
 
 	return 0;
 }
@@ -276,6 +311,23 @@ static int qcom_icc_rpmh_configure_qos(struct qcom_icc_provider *qp)
 	return ret;
 }
 
+static bool opd2515_skip_hlos_boot_reads(struct device *dev)
+{
+	struct device_node *voter, *hlos;
+	bool skip;
+
+	if (!IS_ENABLED(CONFIG_OPD2515_VISUAL_ENTRY) ||
+	    !of_machine_is_compatible("oppo,opd2515"))
+		return false;
+
+	voter = of_parse_phandle(dev->of_node, "qcom,bcm-voters", 0);
+	hlos = of_find_node_by_path("/soc@0/rsc@18900000/bcm-voter");
+	skip = voter && voter == hlos;
+	of_node_put(hlos);
+	of_node_put(voter);
+	return skip;
+}
+
 int qcom_icc_rpmh_probe(struct platform_device *pdev)
 {
 	const struct qcom_icc_desc *desc;
@@ -286,14 +338,23 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 	struct qcom_icc_provider *qp;
 	struct icc_node *node;
 	size_t num_nodes, i, j;
+	bool skip_boot_reads;
+	bool skip_hlos_boot_reads;
+	bool trace_cnoc_boot_votes;
+	bool trace_boot_votes __maybe_unused;
 	int ret;
 
+	OPD_ICC_LOG("ICC PROBE %s", dev_name(dev));
 	desc = of_device_get_match_data(dev);
-	if (!desc)
+	if (!desc) {
+		OPD_ICC_LOG("ICC NO DESC");
 		return -EINVAL;
+	}
 
 	qnodes = desc->nodes;
 	num_nodes = desc->num_nodes;
+	OPD_ICC_LOG("ICC DESC NODES %u BCM %u", (unsigned int)num_nodes,
+		    (unsigned int)desc->num_bcms);
 
 	qp = devm_kzalloc(dev, sizeof(*qp), GFP_KERNEL);
 	if (!qp)
@@ -327,22 +388,66 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 	qp->num_bcms = desc->num_bcms;
 	qp->num_nodes = desc->num_nodes;
 
+	OPD_ICC_LOG("ICC VOTER GET");
 	qp->voter = of_bcm_voter_get(qp->dev, NULL);
-	if (IS_ERR(qp->voter))
+	if (IS_ERR(qp->voter)) {
+		OPD_ICC_LOG("ICC VOTER ERR %ld", PTR_ERR(qp->voter));
 		return PTR_ERR(qp->voter);
+	}
+	OPD_ICC_LOG("ICC VOTER OK");
+
+	/*
+	 * OPD2515 GEM NoC boot reads time out without reclaiming their
+	 * active TCS slots. Preserve the existing initial write path so
+	 * this diagnostic can check it with no reads queued here.
+	 */
+	skip_boot_reads = IS_ENABLED(CONFIG_OPD2515_VISUAL_ENTRY) &&
+			  of_machine_is_compatible("oppo,opd2515") &&
+			  of_device_is_compatible(dev->of_node, "qcom,kaanapali-gem-noc");
+	/*
+	 * All diagnostic HLOS providers share three active TCS slots.
+	 * Avoid probe-time reads on this voter while preserving normal votes.
+	 */
+	skip_hlos_boot_reads = opd2515_skip_hlos_boot_reads(dev);
+	trace_cnoc_boot_votes = skip_hlos_boot_reads &&
+				of_device_is_compatible(dev->of_node, "qcom,kaanapali-cnoc-main");
+	trace_boot_votes = skip_boot_reads || trace_cnoc_boot_votes;
 
 	for (i = 0; i < qp->num_bcms; i++) {
-		qcom_icc_bcm_init(qp->bcms[i], dev);
+		OPD_ICC_LOG("BCM INIT %u/%u %s", (unsigned int)(i + 1),
+			    (unsigned int)qp->num_bcms, qp->bcms[i]->name);
+		ret = qcom_icc_bcm_init(qp->bcms[i], dev);
+		if (skip_hlos_boot_reads) {
+			OPD_ICC_LOG("HLOS READ SKIP %s %s INIT %d",
+				    dev_name(dev), qp->bcms[i]->name, ret);
+			continue;
+		}
+		OPD_ICC_LOG("BCM READY %u/%u %s", (unsigned int)(i + 1),
+			    (unsigned int)qp->num_bcms, qp->bcms[i]->name);
+		OPD_ICC_LOG("BCM BW %u/%u %s", (unsigned int)(i + 1),
+			    (unsigned int)qp->num_bcms, qp->bcms[i]->name);
 		qcom_icc_bcm_get_bw(qp->voter, qp->bcms[i]);
 	}
 
+	OPD_ICC_LOG("ICC NODES START");
 	for (i = 0; i < num_nodes; i++) {
 		qn = qnodes[i];
+		if (!(i & 15))
+			OPD_ICC_LOG("ICC NODE %u/%u %s", (unsigned int)i,
+				    (unsigned int)num_nodes, qn ? qn->name : "null");
 		if (!qn)
 			continue;
 
-		if (!qn->node)
+		OPD_ICC_NODE_LOG(dev, qn, "NODE %zu/%zu %s ENTER",
+				 i, num_nodes, qn->name);
+		if (!qn->node) {
+			OPD_ICC_NODE_LOG(dev, qn, "NODE CREATE %s", qn->name);
 			qn->node = icc_node_create_dyn();
+			OPD_ICC_NODE_LOG(dev, qn, "NODE CREATED %s %d",
+					 qn->name, PTR_ERR_OR_ZERO(qn->node));
+		} else {
+			OPD_ICC_NODE_LOG(dev, qn, "NODE REUSE %s", qn->name);
+		}
 
 		node = qn->node;
 		if (IS_ERR(node)) {
@@ -350,28 +455,64 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 			goto err_remove_nodes;
 		}
 
+		OPD_ICC_NODE_LOG(dev, qn, "NODE NAME %s", qn->name);
 		ret = icc_node_set_name(node, provider, qn->name);
+		OPD_ICC_NODE_LOG(dev, qn, "NODE NAMED %s %d", qn->name, ret);
 		if (ret) {
 			icc_node_destroy(node->id);
 			goto err_remove_nodes;
 		}
 
 		node->data = qn;
+		OPD_ICC_NODE_LOG(dev, qn, "NODE ADD %s", qn->name);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+		if (trace_boot_votes) {
+			opd2515_boot_vote_error = 0;
+			WRITE_ONCE(opd2515_icc_trace_task, current);
+		}
+#endif
 		icc_node_add(node, provider);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+		if (trace_boot_votes) {
+			WRITE_ONCE(opd2515_icc_trace_task, NULL);
+			ret = opd2515_boot_vote_error;
+			if (ret) {
+				OPD_ICC_LOG("ICC PROBE ABORT %s RET %d",
+					    qn->name, ret);
+				/* Drop pointers to nodes the cleanup will destroy. */
+				list_for_each_entry(node, &provider->nodes, node_list)
+					((struct qcom_icc_node *)node->data)->node = NULL;
+				goto err_remove_nodes;
+			}
+		}
+#endif
+		OPD_ICC_NODE_LOG(dev, qn, "NODE ADD OK %s", qn->name);
 
-		for (j = 0; j < qn->num_links; j++)
-			icc_link_nodes(node, &qn->link_nodes[j]->node);
+		for (j = 0; j < qn->num_links; j++) {
+			int link_ret __maybe_unused;
+
+			OPD_ICC_NODE_LOG(dev, qn, "NODE LINK %zu/%u %s",
+					 j, (unsigned int)qn->num_links, qn->link_nodes[j]->name);
+			link_ret = icc_link_nodes(node, &qn->link_nodes[j]->node);
+			OPD_ICC_NODE_LOG(dev, qn, "NODE LINK %s %zu RET %d",
+					 link_ret ? "ERR" : "OK", j, link_ret);
+		}
 
 		data->nodes[i] = node;
+		OPD_ICC_NODE_LOG(dev, qn, "NODE READY %zu/%zu %s",
+				 i, num_nodes, qn->name);
 	}
+	OPD_ICC_LOG("ICC NODES DONE");
 
 	if (desc->config) {
 		struct resource *res;
 		void __iomem *base;
 
 		/* Try parent's regmap first */
+		OPD_ICC_LOG("ICC REGMAP LOOKUP");
 		qp->regmap = dev_get_regmap(dev->parent, NULL);
 		if (!qp->regmap) {
+			OPD_ICC_LOG("ICC REGMAP IOREMAP");
 			base = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
 			if (IS_ERR(base))
 				goto skip_qos_config;
@@ -383,25 +524,44 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 				goto skip_qos_config;
 			}
 		}
+		OPD_ICC_LOG("ICC REGMAP OK");
 
+		OPD_ICC_LOG("ICC CLOCKS GET");
 		qp->num_clks = devm_clk_bulk_get_all(qp->dev, &qp->clks);
 		if (qp->num_clks == -EPROBE_DEFER)
 			return dev_err_probe(dev, qp->num_clks, "Failed to get QoS clocks\n");
 
+		OPD_ICC_LOG("ICC CLOCKS OK %d", qp->num_clks);
 		if (qp->num_clks < 0 || (!qp->num_clks && desc->qos_requires_clocks)) {
 			dev_info(dev, "Skipping QoS, failed to get clk: %d\n", qp->num_clks);
 			goto skip_qos_config;
 		}
 
+		/*
+		 * Alor and Kaanapali QoS tables differ in both offsets and
+		 * configuration. Bypass register writes for this diagnostic.
+		 */
+		if (IS_ENABLED(CONFIG_OPD2515_VISUAL_ENTRY) &&
+		    of_machine_is_compatible("oppo,opd2515")) {
+			OPD_ICC_LOG("ICC QOS SKIP OPD2515 ALL %s", dev_name(dev));
+			goto skip_qos_config;
+		}
+
+		OPD_ICC_LOG("ICC QOS START");
 		ret = qcom_icc_rpmh_configure_qos(qp);
+		OPD_ICC_LOG("ICC QOS DONE %d", ret);
 		if (ret)
 			dev_info(dev, "Failed to program QoS: %d\n", ret);
 	}
 
 skip_qos_config:
+	OPD_ICC_LOG("ICC REGISTER");
 	ret = icc_provider_register(provider);
-	if (ret)
+	if (ret) {
+		OPD_ICC_LOG("ICC REGISTER ERR %d", ret);
 		goto err_remove_nodes;
+	}
+	OPD_ICC_LOG("ICC REGISTER OK");
 
 	platform_set_drvdata(pdev, qp);
 
@@ -412,6 +572,7 @@ skip_qos_config:
 			goto err_deregister_provider;
 	}
 
+	OPD_ICC_LOG("ICC PROBE DONE");
 	return 0;
 
 err_deregister_provider:

@@ -17,6 +17,13 @@
 
 #include <ufs/ufshcd.h>
 #include "ufshcd-pltfrm.h"
+
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#define OPD_UFS_LOG(...) opd2515_visual_log(__VA_ARGS__)
+#else
+#define OPD_UFS_LOG(...) do { } while (0)
+#endif
 #include <ufs/unipro.h>
 
 #define UFSHCD_DEFAULT_LANES_PER_DIRECTION		2
@@ -653,15 +660,19 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
 	int irq, err;
 	struct device *dev = &pdev->dev;
 
+	OPD_UFS_LOG("UFS PLT ENTER");
 	mmio_base = devm_platform_ioremap_resource(pdev, 0);
+	OPD_UFS_LOG("UFS PLT MMAP RET %ld", PTR_ERR_OR_ZERO(mmio_base));
 	if (IS_ERR(mmio_base))
 		return PTR_ERR(mmio_base);
 
 	irq = platform_get_irq(pdev, 0);
+	OPD_UFS_LOG("UFS PLT IRQ %d", irq);
 	if (irq < 0)
 		return irq;
 
 	err = ufshcd_alloc_host(dev, &hba);
+	OPD_UFS_LOG("UFS PLT ALLOC RET %d", err);
 	if (err) {
 		dev_err(dev, "Allocation failed\n");
 		return err;
@@ -669,13 +680,17 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
 
 	hba->vops = vops;
 
+	OPD_UFS_LOG("UFS PLT CLOCKS PARSE");
 	err = ufshcd_parse_clock_info(hba);
+	OPD_UFS_LOG("UFS PLT CLOCKS RET %d", err);
 	if (err) {
 		dev_err(dev, "%s: clock parse failed %d\n",
 				__func__, err);
 		return err;
 	}
+	OPD_UFS_LOG("UFS PLT VREGS PARSE");
 	err = ufshcd_parse_regulator_info(hba);
+	OPD_UFS_LOG("UFS PLT VREGS RET %d", err);
 	if (err) {
 		dev_err(dev, "%s: regulator init failed %d\n",
 				__func__, err);
@@ -686,13 +701,17 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
 
 	ufshcd_parse_static_tx_eq_settings(hba);
 
+	OPD_UFS_LOG("UFS PLT OPP PARSE");
 	err = ufshcd_parse_operating_points(hba);
+	OPD_UFS_LOG("UFS PLT OPP RET %d", err);
 	if (err) {
 		dev_err(dev, "%s: OPP parse failed %d\n", __func__, err);
 		return err;
 	}
 
+	OPD_UFS_LOG("UFS PLT HBA INIT");
 	err = ufshcd_init(hba, mmio_base, irq);
+	OPD_UFS_LOG("UFS PLT HBA RET %d", err);
 	if (err) {
 		dev_err_probe(dev, err, "Initialization failed with error %d\n",
 			      err);

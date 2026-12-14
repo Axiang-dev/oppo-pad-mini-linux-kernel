@@ -26,6 +26,8 @@
 #define UC_UCSI_WRITE_BUF_REQ           0x12
 #define UC_UCSI_USBC_NOTIFY_IND         0x13
 
+#include "ucsi-opd2515-otg.h"
+
 struct ucsi_read_buf_req_msg {
 	struct pmic_glink_hdr   hdr;
 };
@@ -68,8 +70,10 @@ struct pmic_glink_ucsi {
 	struct pmic_glink_client *client;
 
 	struct ucsi *ucsi;
+	struct opd_otg_state *opd_otg;
 	struct completion read_ack;
 	struct completion write_ack;
+	struct mutex registration_lock;
 	struct mutex lock;	/* protects concurrent access to PMIC Glink interface */
 
 	struct work_struct notify_work;
@@ -208,6 +212,13 @@ static void pmic_glink_ucsi_connector_status(struct ucsi_connector *con)
 {
 	struct pmic_glink_ucsi *ucsi = ucsi_get_drvdata(con->ucsi);
 	int orientation;
+	u8 partner = UCSI_CONSTAT(con, PARTNER_TYPE);
+
+	if (con->num == 1)
+		opd_otg_status(ucsi->opd_otg, UCSI_CONSTAT(con, CONNECTED) &&
+			       UCSI_CONSTAT(con, PWR_DIR) == TYPEC_SOURCE &&
+			       (partner == UCSI_CONSTAT_PARTNER_TYPE_UFP ||
+				partner == UCSI_CONSTAT_PARTNER_TYPE_CABLE_AND_UFP));
 
 	if (!UCSI_CONSTAT(con, CONNECTED)) {
 		typec_set_orientation(con->port, TYPEC_ORIENTATION_NONE);
@@ -320,6 +331,7 @@ static void pmic_glink_ucsi_register(struct work_struct *work)
 	pd_running = ucsi->pd_running;
 	spin_unlock_irqrestore(&ucsi->state_lock, flags);
 
+	guard(mutex)(&ucsi->registration_lock);
 	if (!ucsi->ucsi_registered && pd_running) {
 		ucsi_register(ucsi->ucsi);
 		ucsi->ucsi_registered = true;
@@ -410,6 +422,7 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
 	init_completion(&ucsi->read_ack);
 	init_completion(&ucsi->write_ack);
 	spin_lock_init(&ucsi->state_lock);
+	mutex_init(&ucsi->registration_lock);
 	mutex_init(&ucsi->lock);
 
 	ucsi->ucsi = ucsi_create(dev, &pmic_glink_ucsi_ops);
@@ -442,6 +455,13 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
 			continue;
 		}
 
+		if (port == 0) {
+			ucsi->opd_otg = opd_otg_init(dev, fwnode);
+			if (IS_ERR(ucsi->opd_otg))
+				return dev_err_probe(dev, PTR_ERR(ucsi->opd_otg),
+						     "OPD2515 OTG trial prerequisites unavailable\n");
+		}
+
 		desc = devm_gpiod_get_index_optional(&adev->dev, "orientation", port, GPIOD_IN);
 
 		/* If GPIO isn't found, continue */
@@ -462,6 +482,10 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
 	if (IS_ERR(ucsi->client))
 		return PTR_ERR(ucsi->client);
 
+	if (ucsi->opd_otg) {
+		dev_info(dev, "OPD2515 OTG trial %u armed\n", opd2515_otg_trial);
+		pmic_glink_client_register(ucsi->opd_otg->client);
+	}
 	pmic_glink_client_register(ucsi->client);
 
 	return 0;
@@ -470,6 +494,8 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
 static void pmic_glink_ucsi_remove(struct auxiliary_device *adev)
 {
 	struct pmic_glink_ucsi *ucsi = dev_get_drvdata(&adev->dev);
+
+	opd_otg_stop(ucsi->opd_otg);
 
 	/* Callbacks can queue work until devres releases the client */
 	disable_work_sync(&ucsi->notify_work);
@@ -482,6 +508,38 @@ static void pmic_glink_ucsi_remove(struct auxiliary_device *adev)
 	}
 }
 
+static void pmic_glink_ucsi_shutdown(struct auxiliary_device *adev)
+{
+	struct pmic_glink_ucsi *ucsi = auxiliary_get_drvdata(adev);
+
+	opd_otg_stop(ucsi->opd_otg);
+}
+
+static int pmic_glink_ucsi_suspend(struct device *dev)
+{
+	struct pmic_glink_ucsi *ucsi = dev_get_drvdata(dev);
+
+	return opd_otg_suspend(ucsi->opd_otg);
+}
+
+static int pmic_glink_ucsi_resume(struct device *dev)
+{
+	struct pmic_glink_ucsi *ucsi = dev_get_drvdata(dev);
+
+	if (ucsi->opd_otg) {
+		guard(mutex)(&ucsi->registration_lock);
+		if (ucsi->ucsi_registered) {
+			dev_info(dev, "OPD2515 OTG: restoring UCSI notifications\n");
+			ucsi_resume(ucsi->ucsi);
+		}
+		opd_otg_resume(ucsi->opd_otg);
+	}
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(pmic_glink_ucsi_pm_ops,
+				pmic_glink_ucsi_suspend, pmic_glink_ucsi_resume);
+
 static const struct auxiliary_device_id pmic_glink_ucsi_id_table[] = {
 	{ .name = "pmic_glink.ucsi", },
 	{},
@@ -492,6 +550,8 @@ static struct auxiliary_driver pmic_glink_ucsi_driver = {
 	.name = "pmic_glink_ucsi",
 	.probe = pmic_glink_ucsi_probe,
 	.remove = pmic_glink_ucsi_remove,
+	.shutdown = pmic_glink_ucsi_shutdown,
+	.driver.pm = pm_sleep_ptr(&pmic_glink_ucsi_pm_ops),
 	.id_table = pmic_glink_ucsi_id_table,
 };
 

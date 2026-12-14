@@ -72,6 +72,9 @@ obj-$(CONFIG_VMCORE_INFO)		+= vmcore_info.o
 obj-$(CONFIG_ARM_SDE_INTERFACE)		+= sdei.o
 obj-$(CONFIG_ARM64_PTR_AUTH)		+= pointer_auth.o
 obj-$(CONFIG_ARM64_MPAM)		+= mpam.o
+obj-$(CONFIG_ARM64_BUILTIN_FDT)	+= builtin_fdt.o
+AFLAGS_builtin_fdt.o	:= -I$(objtree)/arch/arm64/boot/dts
+$(obj)/builtin_fdt.o: $(objtree)/arch/arm64/boot/dts/$(patsubst "%",%,$(CONFIG_ARM64_BUILTIN_FDT_NAME)) FORCE
 obj-$(CONFIG_ARM64_MTE)			+= mte.o
 obj-y					+= vdso-wrap.o
 obj-$(CONFIG_COMPAT_VDSO)		+= vdso32-wrap.o
@@ -90,3 +93,7 @@ endif
 
 # for cleaning
 subdir- += vdso vdso32
+
+obj-$(CONFIG_OPD2515_EARLY_LOG) += opd2515_early_log.o
+
+obj-$(CONFIG_OPD2515_VISUAL_ENTRY) += opd2515_visual_probe.o

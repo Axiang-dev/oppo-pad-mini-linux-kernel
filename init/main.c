@@ -26,6 +26,12 @@
 #include <linux/delay.h>
 #include <linux/ioport.h>
 #include <linux/init.h>
+#include <linux/opd2515_persist_log.h>
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void __init opd2515_visual_mark(unsigned int stage);
+extern void __init opd2515_visual_mark_plain(unsigned int stage);
+extern void __init opd2515_visual_text(const char *tag, const char *detail);
+#endif
 #include <linux/initrd.h>
 #include <linux/memblock.h>
 #include <linux/acpi.h>
@@ -746,6 +752,9 @@ static noinline void __ref __noreturn rest_init(void)
 	int pid;
 
 	rcu_scheduler_starting();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(17);
+#endif
 	/*
 	 * We need to spawn init first so that it obtains pid 1, however
 	 * the init task will end up wanting to create kthreads, which, if
@@ -761,6 +770,9 @@ static noinline void __ref __noreturn rest_init(void)
 	tsk = find_task_by_pid_ns(pid, &init_pid_ns);
 	tsk->flags |= PF_NO_SETAFFINITY;
 	set_cpus_allowed_ptr(tsk, cpumask_of(smp_processor_id()));
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(18);
+#endif
 	rcu_read_unlock();
 
 	numa_default_policy();
@@ -779,6 +791,9 @@ static noinline void __ref __noreturn rest_init(void)
 	system_state = SYSTEM_SCHEDULING;
 
 	complete(&kthreadd_done);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(19);
+#endif
 
 	/*
 	 * The boot idle thread must execute schedule()
@@ -1064,6 +1079,9 @@ void start_kernel(void)
 	page_address_init();
 	pr_notice("%s", linux_banner);
 	setup_arch(&command_line);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(5);
+#endif
 	mm_core_init_early();
 	/* Static keys and static calls are needed by LSMs */
 	jump_label_init();
@@ -1149,6 +1167,9 @@ void start_kernel(void)
 	/* init some links before init_ISA_irqs() */
 	early_irq_init();
 	init_IRQ();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(6);
+#endif
 	tick_init();
 	rcu_init_nohz();
 	timers_init();
@@ -1158,6 +1179,9 @@ void start_kernel(void)
 	vdso_setup_data_pages();
 	timekeeping_init();
 	time_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(7);
+#endif
 
 	/* This must be after timekeeping is initialized */
 	random_init();
@@ -1182,6 +1206,9 @@ void start_kernel(void)
 	 * this. But we do want output early, in case something goes wrong.
 	 */
 	console_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(8);
+#endif
 	if (panic_later)
 		panic("Too many boot %s vars at `%s'", panic_later,
 		      panic_param);
@@ -1194,6 +1221,9 @@ void start_kernel(void)
 	 * too:
 	 */
 	locking_selftest();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(11);
+#endif
 
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok &&
@@ -1211,6 +1241,9 @@ void start_kernel(void)
 		late_time_init();
 	sched_clock_init();
 	calibrate_delay();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(12);
+#endif
 
 	arch_cpu_finalize_init();
 
@@ -1219,6 +1252,9 @@ void start_kernel(void)
 	thread_stack_cache_init();
 	cred_init();
 	fork_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(13);
+#endif
 	proc_caches_init();
 	uts_ns_init();
 	time_ns_init();
@@ -1231,17 +1267,26 @@ void start_kernel(void)
 	signals_init();
 	seq_file_init();
 	proc_root_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(14);
+#endif
 	nsfs_init();
 	pidfs_init();
 	cpuset_init();
 	mem_cgroup_init();
 	cgroup_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(15);
+#endif
 	taskstats_init_early();
 	delayacct_init();
 
 	acpi_subsystem_init();
 	arch_post_acpi_subsys_init();
 	kcsan_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(16);
+#endif
 
 	/* Do the rest non-__init'ed, we're now alive */
 	rest_init();
@@ -1468,8 +1513,20 @@ static int __init ignore_unknown_bootoption(char *param, char *val,
 
 static void __init do_initcall_level(int level, char *command_line)
 {
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_text("INITCALL LEVEL", initcall_level_names[level]);
+#endif
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+	opd2515_persist_log("initcall level %d %s enter\n", level,
+			    initcall_level_names[level]);
+	opd2515_persist_flush();
+#endif
 	initcall_entry_t *fn;
+	unsigned int initcall_index = 0;
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(49 + level * 2);
+#endif
 	parse_args(initcall_level_names[level],
 		   command_line, __start___param,
 		   __stop___param - __start___param,
@@ -1477,27 +1534,85 @@ static void __init do_initcall_level(int level, char *command_line)
 		   NULL, ignore_unknown_bootoption);
 
 	do_trace_initcall_level(initcall_level_names[level]);
-	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++)
-		do_one_initcall(initcall_from_entry(fn));
+	for (fn = initcall_levels[level]; fn < initcall_levels[level+1];
+	     fn++, initcall_index++) {
+		initcall_t call = initcall_from_entry(fn);
+		char symbol[96];
+		char tag[32];
+		int result;
+
+		sprint_symbol_no_offset(symbol, (unsigned long)call);
+		if (!symbol[0])
+			strscpy(symbol, "<unknown>", sizeof(symbol));
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+		snprintf(tag, sizeof(tag), "CALL L%u #%u", level,
+			 initcall_index);
+		opd2515_visual_text(tag, symbol);
+#endif
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+		opd2515_persist_initcall_start(level, initcall_index, call);
+#endif
+		result = do_one_initcall(call);
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+		opd2515_persist_initcall_end(level, initcall_index, call, result);
+#endif
+	}
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(50 + level * 2);
+#endif
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_text("LEVEL DONE", initcall_level_names[level]);
+#endif
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+	opd2515_persist_log("initcall level %d %s done\n", level,
+			    initcall_level_names[level]);
+	opd2515_persist_flush();
+#endif
 }
 
 static void __init do_initcalls(void)
 {
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(68);
+#endif
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_text("STAGE", "DO INITCALLS");
+#endif
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+	opd2515_persist_log("stage: do_initcalls entry\n");
+	opd2515_persist_flush();
+#endif
 	int level;
 	size_t len = saved_command_line_len + 1;
 	char *command_line;
 
 	command_line = kzalloc(len, GFP_KERNEL);
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+	opd2515_persist_log("stage: initcall command line allocation\n");
+#endif
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(69);
+#endif
 	if (!command_line)
 		panic("%s: Failed to allocate %zu bytes\n", __func__, len);
 
 	for (level = 0; level < ARRAY_SIZE(initcall_levels) - 1; level++) {
 		/* Parser modifies command_line, restore it each time */
 		strcpy(command_line, saved_command_line);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+		opd2515_visual_mark_plain(70);
+#endif
 		do_initcall_level(level, command_line);
 	}
 
 	kfree(command_line);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_text("STAGE", "INITCALLS DONE");
+#endif
+#ifdef CONFIG_OPD2515_PERSISTENT_LOG
+	opd2515_persist_log("stage: do_initcalls complete\n");
+	opd2515_persist_flush();
+#endif
 }
 
 /*
@@ -1510,10 +1625,25 @@ static void __init do_initcalls(void)
 static void __init do_basic_setup(void)
 {
 	cpuset_init_smp();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(43);
+#endif
 	ksysfs_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(44);
+#endif
 	driver_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(45);
+#endif
 	init_irq_proc();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(46);
+#endif
 	do_ctors();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(47);
+#endif
 	do_initcalls();
 }
 
@@ -1613,15 +1743,26 @@ static int __ref kernel_init(void *unused)
 	int ret;
 
 	init_userspace_fs();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(20);
+#endif
 
 	/*
 	 * Wait until kthreadd is all set-up.
 	 */
 	wait_for_completion(&kthreadd_done);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(21);
+#endif
 
 	kernel_init_freeable();
 	/* need to finish all async __init code before freeing the memory */
 	async_synchronize_full();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	extern void opd2515_visual_retire(void);
+
+	opd2515_visual_retire();
+#endif
 
 	system_state = SYSTEM_FREEING_INITMEM;
 	kprobe_free_init_mem();
@@ -1704,6 +1845,9 @@ static noinline void __init kernel_init_freeable(void)
 {
 	/* Now the scheduler is fully set up and can do blocking allocations */
 	gfp_allowed_mask = __GFP_BITS_MASK;
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(22);
+#endif
 
 	/*
 	 * init can allocate pages on any node
@@ -1713,23 +1857,59 @@ static noinline void __init kernel_init_freeable(void)
 	rcu_assign_pointer(cad_pid, get_pid(task_pid(current)));
 
 	smp_prepare_cpus(setup_max_cpus);
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(23);
+#endif
 
 	workqueue_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(24);
+#endif
 
 	init_mm_internals();
 
 	do_pre_smp_initcalls();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(25);
+#endif
 	lockup_detector_init();
 
 	smp_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(26);
+#endif
 	sched_init_smp();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(27);
+#endif
 
 	workqueue_init_topology();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(28);
+#endif
 	async_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(29);
+#endif
 	padata_init();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(30);
+#endif
 	page_alloc_init_late();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(40);
+#endif
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark(40);
+#endif
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(41);
+#endif
 	do_basic_setup();
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+	opd2515_visual_mark_plain(48);
+#endif
 
 	kunit_run_all_tests();
 

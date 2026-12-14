@@ -23,6 +23,13 @@
 
 #include "phy-qcom-qmp-common.h"
 
+#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void opd2515_visual_log(const char *fmt, ...);
+#define OPD_UFS_LOG(...) opd2515_visual_log(__VA_ARGS__)
+#else
+#define OPD_UFS_LOG(...) do { } while (0)
+#endif
+
 #include "phy-qcom-qmp.h"
 #include "phy-qcom-qmp-pcs-ufs-v2.h"
 #include "phy-qcom-qmp-pcs-ufs-v3.h"
@@ -2041,13 +2048,17 @@ static int qmp_ufs_power_on(struct phy *phy)
 	void __iomem *pcs = qmp->pcs;
 	int ret;
 
+	OPD_UFS_LOG("UFS PHY VREGS ON");
 	ret = regulator_bulk_enable(cfg->num_vregs, qmp->vregs);
+	OPD_UFS_LOG("UFS PHY VREGS RET %d", ret);
 	if (ret) {
 		dev_err(qmp->dev, "failed to enable regulators, err=%d\n", ret);
 		return ret;
 	}
 
+	OPD_UFS_LOG("UFS PHY CLOCKS ON");
 	ret = clk_bulk_prepare_enable(qmp->num_clks, qmp->clks);
+	OPD_UFS_LOG("UFS PHY CLOCKS RET %d", ret);
 	if (ret)
 		goto err_disable_regulators;
 
@@ -2068,13 +2079,18 @@ static int qmp_ufs_phy_calibrate(struct phy *phy)
 	unsigned int val;
 	int ret;
 
+	OPD_UFS_LOG("UFS PHY CAL ASSERT");
 	ret = reset_control_assert(qmp->ufs_reset);
+	OPD_UFS_LOG("UFS PHY CAL ASSERT RET %d", ret);
 	if (ret)
 		return ret;
 
+	OPD_UFS_LOG("UFS PHY CAL REGS");
 	qmp_ufs_init_registers(qmp, cfg);
+	OPD_UFS_LOG("UFS PHY CAL REGS DONE");
 
 	ret = reset_control_deassert(qmp->ufs_reset);
+	OPD_UFS_LOG("UFS PHY CAL DEASSERT RET %d", ret);
 	if (ret)
 		return ret;
 
@@ -2086,8 +2102,10 @@ static int qmp_ufs_phy_calibrate(struct phy *phy)
 	qphy_setbits(pcs, cfg->regs[QPHY_START_CTRL], SERDES_START);
 
 	status = pcs + cfg->regs[QPHY_PCS_READY_STATUS];
+	OPD_UFS_LOG("UFS PHY CAL READY WAIT");
 	ret = readl_poll_timeout(status, val, (val & PCS_READY), 200,
 				 PHY_INIT_COMPLETE_TIMEOUT);
+	OPD_UFS_LOG("UFS PHY CAL READY RET %d", ret);
 	if (ret) {
 		dev_err(qmp->dev, "phy initialization timed-out\n");
 		return ret;
@@ -2142,9 +2160,11 @@ static int qmp_ufs_phy_init(struct phy *phy)
 	 * circular dependency where UFS needs its PHY, but the PHY
 	 * needs this UFS reset.
 	 */
+	OPD_UFS_LOG("UFS PHY RESET GET");
 	if (!qmp->ufs_reset) {
 		qmp->ufs_reset =
 			devm_reset_control_get_exclusive(qmp->dev, "ufsphy");
+		OPD_UFS_LOG("UFS PHY RESET RET %ld", PTR_ERR_OR_ZERO(qmp->ufs_reset));
 
 		if (IS_ERR(qmp->ufs_reset)) {
 			ret = PTR_ERR(qmp->ufs_reset);
@@ -2318,6 +2338,7 @@ static int qmp_ufs_probe(struct platform_device *pdev)
 	if (!qmp)
 		return -ENOMEM;
 
+	OPD_UFS_LOG("UFS PHY PROBE");
 	qmp->dev = dev;
 
 	qmp->cfg = of_device_get_match_data(dev);
@@ -2325,12 +2346,15 @@ static int qmp_ufs_probe(struct platform_device *pdev)
 		return -EINVAL;
 
 	ret = qmp_ufs_clk_init(qmp);
+	OPD_UFS_LOG("UFS PHY PROBE CLOCKS RET %d", ret);
 	if (ret)
 		return ret;
 
+	OPD_UFS_LOG("UFS PHY PROBE VREGS");
 	ret = devm_regulator_bulk_get_const(dev, qmp->cfg->num_vregs,
 					    qmp->cfg->vreg_list,
 					    &qmp->vregs);
+	OPD_UFS_LOG("UFS PHY PROBE VREGS RET %d", ret);
 	if (ret)
 		return ret;
 
@@ -2345,7 +2369,9 @@ static int qmp_ufs_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_node_put;
 
+	OPD_UFS_LOG("UFS PHY PROBE REG CLOCKS");
 	ret = qmp_ufs_register_clocks(qmp, np);
+	OPD_UFS_LOG("UFS PHY PROBE REG CLOCKS RET %d", ret);
 	if (ret)
 		goto err_node_put;
 
@@ -2361,6 +2387,7 @@ static int qmp_ufs_probe(struct platform_device *pdev)
 	of_node_put(np);
 
 	phy_provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
+	OPD_UFS_LOG("UFS PHY PROBE DONE RET %ld", PTR_ERR_OR_ZERO(phy_provider));
 
 	return PTR_ERR_OR_ZERO(phy_provider);
 

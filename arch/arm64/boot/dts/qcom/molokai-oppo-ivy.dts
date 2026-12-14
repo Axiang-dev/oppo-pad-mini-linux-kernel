@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * OPPO Pad Mini (OPD2515) - board codename "ivy"
+ *
+ * Qualcomm Molokai (SM8845) platform, project-id 25928.
+ * SoC support comes from the upstream Molokai dtsi; the board data below is
+ * mirrored from the stock vendor_boot base DTB and the vendor kernel.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+#include <dt-bindings/spmi/spmi.h>
+
+#include "molokai.dtsi"
+
+/ {
+	model = "OPPO Pad Mini OPD2515";
+	compatible = "oppo,opd2515", "qcom,molokai", "qcom,alor-mtp", "qcom,alorp";
+
+	/*
+	 * ABL matches the boot image DTB against the board with these two
+	 * properties. Mirrored verbatim from the stock dtbo entry01
+	 * (project-id 25928); without them the appended DTB is discarded.
+	 */
+	qcom,msm-id = <0x2d7 0x10000 0x2ad 0x10000>;
+	qcom,board-id = <0x10008 0x0>;
+
+	chassis-type = "tablet";
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+
+		/* Bootloader splash buffer, borrowed until the DPU/DSI path is up. */
+		framebuffer0: framebuffer@fc800000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0xfc800000 0x0 0x2b00000>;
+			width = <1680>;
+			height = <2520>;
+			stride = <(1680 * 4)>;
+			format = "a8r8g8b8";
+			clocks = <&gcc GCC_DISP_HF_AXI_CLK>,
+				 <&dispcc DISP_CC_MDSS_MDP_CLK>,
+				 <&dispcc DISP_CC_MDSS_BYTE0_CLK>,
+				 <&dispcc DISP_CC_MDSS_BYTE0_INTF_CLK>,
+				 <&dispcc DISP_CC_MDSS_PCLK0_CLK>,
+				 <&dispcc DISP_CC_MDSS_VSYNC_CLK>;
+			power-domains = <&dispcc DISP_CC_MDSS_CORE_GDSC>;
+		};
+	};
+
+	clocks {
+		bi_tcxo_ao_div2: bi-tcxo-ao-div2-clk {
+			compatible = "fixed-factor-clock";
+			#clock-cells = <0>;
+			clocks = <&rpmhcc RPMH_CXO_CLK_A>;
+			clock-mult = <1>;
+			clock-div = <2>;
+		};
+
+		bi_tcxo_div2: bi-tcxo-div2-clk {
+			compatible = "fixed-factor-clock";
+			#clock-cells = <0>;
+			clocks = <&rpmhcc RPMH_CXO_CLK>;
+			clock-mult = <1>;
+			clock-div = <2>;
+		};
+
+		sleep_clk: sleep-clk {
+			compatible = "fixed-clock";
+			clock-frequency = <32000>;
+			#clock-cells = <0>;
+		};
+
+		xo_board: xo-board {
+			compatible = "fixed-clock";
+			clock-frequency = <76800000>;
+			#clock-cells = <0>;
+		};
+	};
+
+	reboot-mode {
+		compatible = "nvmem-reboot-mode";
+		nvmem-cells = <&oppo_reboot_reason>;
+		nvmem-cell-names = "reboot-mode";
+		/* Values verified in the OPPO qcom-reboot-reason driver. */
+		mode-normal = <0x3e>;
+		mode-recovery = <0x01>;
+		mode-bootloader = <0x02>;
+	};
+
+	reserved-memory {
+		/*
+		 * Firmware carve-outs mirrored from the stock vendor_boot base
+		 * DTB. The bootloader populates /memory from the SMEM RAM
+		 * partition table but never describes these regions, so they
+		 * have to be listed here or the kernel hands them to the page
+		 * allocator and later corrupts running firmware.
+		 */
+		firmware-hold@80000000 { reg = <0x0 0x80000000 0x0 0x1400000>; no-map; };
+		firmware-hold@81a00000 { reg = <0x0 0x81a00000 0x0 0x60000>; no-map; };
+		firmware-hold@81c00000 { reg = <0x0 0x81c00000 0x0 0x60000>; no-map; };
+		firmware-hold@81c80000 { reg = <0x0 0x81c80000 0x0 0x74000>; no-map; };
+		firmware-hold@81cff000 { reg = <0x0 0x81cff000 0x0 0x1000>; no-map; };
+		firmware-hold@81f00000 { reg = <0x0 0x81f00000 0x0 0x578000>; no-map; };
+		firmware-hold@824a0000 { reg = <0x0 0x824a0000 0x0 0x160000>; no-map; };
+		firmware-hold@82700000 { reg = <0x0 0x82700000 0x0 0x2100000>; no-map; };
+		firmware-hold@84a00000 { reg = <0x0 0x84a00000 0x0 0x5f80000>; no-map; };
+		firmware-hold@8aa00000 { reg = <0x0 0x8aa00000 0x0 0xeb9c000>; no-map; };
+		firmware-hold@99f00000 { reg = <0x0 0x99f00000 0x0 0x9d00000>; no-map; };
+		firmware-hold@a4080000 { reg = <0x0 0xa4080000 0x0 0x9c0000>; no-map; };
+		firmware-hold@a7f00000 { reg = <0x0 0xa7f00000 0x0 0x8000>; no-map; };
+		firmware-hold@b8000000 { reg = <0x0 0xb8000000 0x0 0x1c0000>; no-map; };
+		firmware-hold@d4e23000 { reg = <0x0 0xd4e23000 0x0 0x2dd000>; no-map; };
+		firmware-hold@d63d0000 { reg = <0x0 0xd63d0000 0x0 0x800000>; no-map; };
+		firmware-hold@d6e00000 { reg = <0x0 0xd6e00000 0x0 0xe00000>; no-map; };
+		firmware-hold@d8000000 { reg = <0x0 0xd8000000 0x0 0x3a00000>; no-map; };
+		firmware-hold@f3800000 { reg = <0x0 0xf3800000 0x0 0x4000000>; no-map; };
+		firmware-hold@f7c00000 { reg = <0x0 0xf7c00000 0x0 0x4c00000>; no-map; };
+		firmware-hold@ff800000 { reg = <0x0 0xff800000 0x0 0x800000>; no-map; };
+		firmware-hold@880000000 { reg = <0x8 0x80000000 0x0 0x6000000>; no-map; };
+
+		/* Bootloader splash buffer; also referenced by /chosen. */
+		splash_mem: splash@fc800000 {
+			reg = <0x0 0xfc800000 0x0 0x2b00000>;
+			no-map;
+		};
+
+		/*
+		 * pstore/ramoops. Address and layout measured over several
+		 * stock boots: 256 KiB console followed by 2 MiB pmsg, no ECC.
+		 */
+		ramoops: ramoops@affdbf000 {
+			compatible = "ramoops";
+			reg = <0xa 0xffdbf000 0x0 0x240000>;
+			no-map;
+			console-size = <0x40000>;
+			pmsg-size = <0x200000>;
+			mem-type = <2>;
+		};
+	};
+};
+
+/* ---------------------------------------------------------------- PMIC --- */
+
+&apps_rsc {
+	regulators-b {
+		compatible = "qcom,pm8550-rpmh-regulators";
+		qcom,pmic-id = "B_E0";
+
+		vreg_l10b_disp_1p8: ldo10 {
+			regulator-name = "opd2515-panel-vddio-1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l12b_disp_1p2: ldo12 {
+			regulator-name = "opd2515-panel-vdd-1p2";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l13b_disp_3p0: ldo13 {
+			regulator-name = "opd2515-panel-vci-3p0";
+			regulator-min-microvolt = <3000000>;
+			regulator-max-microvolt = <3000000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l5b_usb: ldo5 {
+			regulator-name = "opd2515-usb-repeater-3v1";
+			regulator-min-microvolt = <3104000>;
+			regulator-max-microvolt = <3104000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l15b_usb: ldo15 {
+			regulator-name = "opd2515-usb-repeater-1v8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l17b_ufs: ldo17 {
+			regulator-name = "opd2515-ufs-vcc-2v5";
+			regulator-min-microvolt = <2504000>;
+			regulator-max-microvolt = <2504000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+		};
+	};
+
+	regulators-f {
+		compatible = "qcom,pm8550ve-rpmh-regulators";
+		qcom,pmic-id = "F_E0";
+
+		vreg_l2f_usb: ldo2 {
+			regulator-name = "opd2515-usb-pll-1v2";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l3f_ufs: ldo3 {
+			regulator-name = "opd2515-ufs-vccq-1v2";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+		};
+	};
+
+	regulators-i {
+		compatible = "qcom,pm8550ve-rpmh-regulators";
+		qcom,pmic-id = "I_E0";
+
+		vreg_l1i_ufs: ldo1 {
+			regulator-name = "opd2515-ufs-phy-0v912";
+			regulator-min-microvolt = <912000>;
+			regulator-max-microvolt = <912000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-allow-set-load;
+		};
+
+		vreg_l2i_usb: ldo2 {
+			regulator-name = "opd2515-usb-refgen-0v88";
+			regulator-min-microvolt = <880000>;
+			regulator-max-microvolt = <880000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l3i_usb: ldo3 {
+			regulator-name = "opd2515-usb-digital-0v88";
+			regulator-min-microvolt = <880000>;
+			regulator-max-microvolt = <880000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+};
+
+&spmi_bus0 {
+	pmic@0 {
+		compatible = "qcom,pmk8550", "qcom,spmi-pmic";
+		reg = <0 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		nvram@7100 {
+			compatible = "qcom,spmi-sdam";
+			reg = <0x7100>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges = <0 0x7100 0x100>;
+
+			oppo_reboot_reason: reboot-reason@48 {
+				reg = <0x48 1>;
+				bits = <1 7>;
+			};
+		};
+	};
+
+	pmic@7 {
+		compatible = "qcom,pm7550ba", "qcom,spmi-pmic";
+		reg = <7 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		oppo_eusb2_repeater: phy@fd00 {
+			compatible = "qcom,pm7550ba-eusb2-repeater",
+				     "qcom,pm8550b-eusb2-repeater";
+			reg = <0xfd00>;
+			#phy-cells = <0>;
+			vdd18-supply = <&vreg_l15b_usb>;
+			vdd3-supply = <&vreg_l5b_usb>;
+			/* OPPO device-mode tuning, translated to standard properties. */
+			qcom,tune-usb2-amplitude = /bits/ 8 <15>;
+			qcom,tune-res-fsdif = /bits/ 8 <5>;
+			qcom,tune-usb2-disc-thres = /bits/ 8 <7>;
+			qcom,squelch-detector-bp = <(-5000)>;
+			qcom,tune-usb2-slew = /bits/ 8 <3>;
+			qcom,tune-usb2-preem = /bits/ 8 <6>;
+		};
+	};
+
+	pmic@8 {
+		compatible = "qcom,pm8550", "qcom,spmi-pmic";
+		reg = <8 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		pm8550ve_i_gpios: gpio@8800 {
+			compatible = "qcom,pm8550ve-gpio", "qcom,spmi-gpio";
+			reg = <0x8800>;
+			gpio-controller;
+			gpio-ranges = <&pm8550ve_i_gpios 0 0 8>;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+
+			oppo_xn254_vddr_en: oppo-xn254-vddr-en-state {
+				pins = "gpio4";
+				function = "normal";
+				power-source = <1>;
+				drive-push-pull;
+				bias-disable;
+			};
+		};
+	};
+};
+
+/* ----------------------------------------------------------------- USB --- */
+
+&usb_hsphy {
+	vdd-supply = <&vreg_l3i_usb>;
+	vdda12-supply = <&vreg_l2f_usb>;
+	vdd-refgen-supply = <&vreg_l2i_usb>;
+	phys = <&oppo_eusb2_repeater>;
+	status = "okay";
+};
+
+&usb {
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+	qcom,select-utmi-as-pipe-clk;
+	phys = <&usb_hsphy>;
+	phy-names = "usb2-phy";
+	/delete-property/ usb-role-switch;
+	status = "okay";
+};
+
+&usb_dp_qmpphy {
+	status = "disabled";
+};
+
+/* ----------------------------------------------------------------- UFS --- */
+
+&ufs_mem_phy {
+	vdda-phy-supply = <&vreg_l1i_ufs>;
+	vdda-pll-supply = <&vreg_l2f_usb>;
+	status = "okay";
+};
+
+&ufs_mem_hc {
+	vcc-supply = <&vreg_l17b_ufs>;
+	vccq-supply = <&vreg_l3f_ufs>;
+	vcc-max-microamp = <1200000>;
+	vccq-max-microamp = <1200000>;
+	reset-gpios = <&tlmm 205 GPIO_ACTIVE_LOW>;
+	/delete-property/ qcom,ice;
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+	limit-hs-gear = <1>;
+	limit-gear-rate = "rate-a";
+	status = "okay";
+};
+
+/* ------------------------------------------------------------- Display --- */
+
+&mdss {
+	/*
+	 * The display is supplied by both MDSS core GDSCs (stock canoe-sde:
+	 * "core_gdsc" + "core_int2_gdsc"). With INT2 gated the DPU stops
+	 * scanning out even though the KMS reports the panel as enabled.
+	 */
+	power-domains = <&dispcc DISP_CC_MDSS_CORE_GDSC>,
+			<&dispcc DISP_CC_MDSS_CORE_INT2_GDSC>;
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l2f_usb>;
+	status = "okay";
+
+	panel@0 {
+		compatible = "oppo,xn254-p-d-a0040";
+		reg = <0>;
+
+		pinctrl-0 = <&oppo_xn254_reset_default
+			     &oppo_xn254_te_default
+			     &oppo_xn254_panel_en_default
+			     &oppo_xn254_vddr_en>;
+		pinctrl-names = "default";
+
+		vddio-supply = <&vreg_l10b_disp_1p8>;
+		vdd-supply = <&vreg_l12b_disp_1p2>;
+		vci-supply = <&vreg_l13b_disp_3p0>;
+		reset-gpios = <&tlmm 146 GPIO_ACTIVE_LOW>;
+		vddr-en-gpios = <&pm8550ve_i_gpios 4 GPIO_ACTIVE_HIGH>;
+		panel-en-gpios = <&tlmm 6 GPIO_ACTIVE_HIGH>;
+		te-gpios = <&tlmm 86 GPIO_ACTIVE_HIGH>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+	data-lanes = <0 1 2 3>;
+	/*
+	 * The panel's TE line (TLMM 86) is muxed to mdp_vsync and the driver
+	 * sends DCS SET_TEAR_ON, yet sampling the pad as a plain GPIO input
+	 * showed a constant low level: this panel unit does not drive TE.
+	 *
+	 * Fall back to the DPU watchdog timer as the vsync source, which is the
+	 * upstream-supported option for panels without a usable TE line
+	 * (dpu_hw_intf_vsync_sel_v8 accepts GPIOs and timer0 only).
+	 *
+	 * Consequence: DPU timing is free-running instead of locked to the
+	 * panel, so tearing is possible. Revisit once TE is understood.
+	 */
+	qcom,te-source = "mdp_vsync_p";
+};
+
+&mdss_dsi0_phy {
+	vdds-supply = <&vreg_l2i_usb>;
+	status = "okay";
+};
+
+/* -------------------------------------------------------------- Pinmux --- */
+
+&tlmm {
+	/* GPIOs owned by TZ/XPU on production devices. */
+	gpio-reserved-ranges = <36 4>, <46 1>, <56 1>, <58 2>,
+			       <74 2>, <148 2>, <188 4>, <196 2>;
+
+	oppo_xn254_reset_default: oppo-xn254-reset-default-state {
+		pins = "gpio146";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	oppo_xn254_te_default: oppo-xn254-te-default-state {
+		pins = "gpio86";
+		function = "mdp_vsync";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	oppo_xn254_panel_en_default: oppo-xn254-panel-en-default-state {
+		pins = "gpio6";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+/* ------------------------------------------ Disabled: no consumer in Linux */
+
+&gpu {
+	status = "disabled";
+};
+
+&gmu {
+	status = "disabled";
+};
+
+/*
+ * Firmware regions upstream describes but this board does not hand to any
+ * Linux driver: the vendor firmware stays loaded by the bootloader only.
+ */
+&pdp_mem { status = "disabled"; };
+&pdp_ns_shared_mem { status = "disabled"; };
+&dsm_partition_1_mem { status = "disabled"; };
+&dsm_partition_2_mem { status = "disabled"; };
+&mpss_mem { status = "disabled"; };
+&q6_mpss_dtb_mem { status = "disabled"; };
+&ipa_fw_mem { status = "disabled"; };
+&ipa_gsi_mem { status = "disabled"; };
+&gpu_microcode_mem { status = "disabled"; };
+&camera_mem { status = "disabled"; };
+&camera_2_mem { status = "disabled"; };
+&video_mem { status = "disabled"; };
+&cvp_mem { status = "disabled"; };
+&cdsp_mem { status = "disabled"; };
+&q6_cdsp_dtb_mem { status = "disabled"; };
+&soccp_mem { status = "disabled"; };
+&soccp_dtb_mem { status = "disabled"; };
+&q6_adsp_dtb_mem { status = "disabled"; };
+&adspslpi_mem { status = "disabled"; };
+&rmtfs_mem { status = "disabled"; };
+&adsp_rpc_remote_heap_mem { status = "disabled"; };
+
+/*
+ * CoreSight blocks. Their MMIO is protected by TZ on production
+ * devices and reading the peripheral ID registers traps, so keep
+ * the whole subsystem disabled. Upstream defines no labels for
+ * these nodes, hence the path references.
+ */
+&{/soc@0/funnel@10041000} { status = "disabled"; };
+&{/soc@0/funnel@11005000} { status = "disabled"; };
+&{/soc@0/funnel@11189000} { status = "disabled"; };
+&{/soc@0/funnel@11304000} { status = "disabled"; };
+&{/soc@0/stm@10002000} { status = "disabled"; };
+&{/soc@0/tmc@11305000} { status = "disabled"; };
+&{/soc@0/tn@111b8000} { status = "disabled"; };
+&{/soc@0/tpda@10004000} { status = "disabled"; };
+&{/soc@0/tpda@11004000} { status = "disabled"; };
+&{/soc@0/tpda@11188000} { status = "disabled"; };
+&{/soc@0/tpda@11308000} { status = "disabled"; };
+&{/soc@0/tpdm@10003000} { status = "disabled"; };
+&{/soc@0/tpdm@1000f000} { status = "disabled"; };
+&{/soc@0/tpdm@11000000} { status = "disabled"; };
+&{/soc@0/tpdm@1102c000} { status = "disabled"; };
+&{/soc@0/tpdm@11180000} { status = "disabled"; };
+&{/soc@0/tpdm@11183000} { status = "disabled"; };
+&{/soc@0/tpdm@11184000} { status = "disabled"; };
+&{/soc@0/tpdm@11185000} { status = "disabled"; };
+&{/soc@0/tpdm@11186000} { status = "disabled"; };
+&{/soc@0/tpdm@111a3000} { status = "disabled"; };
+&{/soc@0/tpdm@111a4000} { status = "disabled"; };
+&{/soc@0/tpdm@111a5000} { status = "disabled"; };
+&{/soc@0/tpdm@111a6000} { status = "disabled"; };
+&{/soc@0/tpdm@111a7000} { status = "disabled"; };
+&{/soc@0/tpdm@111a8000} { status = "disabled"; };
+&{/soc@0/tpdm@111a9000} { status = "disabled"; };
+&{/soc@0/tpdm@111aa000} { status = "disabled"; };
+&{/soc@0/tpdm@111ab000} { status = "disabled"; };
+&{/soc@0/tpdm@111ac000} { status = "disabled"; };
+&{/soc@0/tpdm@111ad000} { status = "disabled"; };
+&{/soc@0/tpdm@111ae000} { status = "disabled"; };
+&{/soc@0/tpdm@111af000} { status = "disabled"; };
+&{/soc@0/tpdm@111b3000} { status = "disabled"; };
+&{/soc@0/tpdm@111d0000} { status = "disabled"; };
+&{/soc@0/tpdm@11303000} { status = "disabled"; };
+&{/soc@0/tpdm@11309000} { status = "disabled"; };
+&{/soc@0/tpdm@1130a000} { status = "disabled"; };
+&{/soc@0/tpdm@1130b000} { status = "disabled"; };
+&{/soc@0/tpdm@1130c000} { status = "disabled"; };
+&{/soc@0/tpdm@1130d000} { status = "disabled"; };
+&{/soc@0/tpdm@11422000} { status = "disabled"; };
+&{/tpdm-cdsp-llm} { status = "disabled"; };
+&{/tpdm-cdsp-llm2} { status = "disabled"; };
+&{/tpdm-modem1} { status = "disabled"; };
+&{/tpdm-modem2} { status = "disabled"; };
+&{/tpdm-cdsp-llm} { status = "disabled"; };
+&{/tpdm-cdsp-llm2} { status = "disabled"; };
+&{/tpdm-modem1} { status = "disabled"; };
+&{/tpdm-modem2} { status = "disabled"; };

@@ -127,11 +127,19 @@ void machine_power_off(void)
  * executing pre-reset code, and using RAM that the primary CPU's code wishes
  * to use. Implementing such co-ordination would be essentially impossible.
  */
+#ifdef CONFIG_OPD2515_EARLY_LOG
+extern void opd2515_early_log_flush_restart(void);
+#endif
+
 void machine_restart(char *cmd)
 {
 	/* Disable interrupts first */
 	local_irq_disable();
 	smp_send_stop();
+
+#ifdef CONFIG_OPD2515_EARLY_LOG
+	opd2515_early_log_flush_restart();
+#endif
 
 	/*
 	 * UpdateCapsule() depends on the system being reset via

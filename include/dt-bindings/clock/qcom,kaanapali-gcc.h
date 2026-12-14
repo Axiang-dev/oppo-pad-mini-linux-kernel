@@ -191,6 +191,9 @@
 #define GCC_QMIP_VIDEO_V_CPU_AHB_CLK				181
 #define GCC_DISP_AHB_CLK					182
 
+#define GCC_QUPV3_WRAP2_S6_CLK 183
+#define GCC_QUPV3_WRAP2_S6_CLK_SRC 184
+
 /* GCC power domains */
 #define GCC_PCIE_0_GDSC						0
 #define GCC_PCIE_0_PHY_GDSC					1

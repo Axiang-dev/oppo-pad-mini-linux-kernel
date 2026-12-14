@@ -130,6 +130,7 @@ struct msm_dsi_host {
 
 	unsigned long byte_clk_rate;
 	bool byte_intf_clk_div_2;
+	bool xn254_fixed_link;
 	unsigned long pixel_clk_rate;
 	unsigned long esc_clk_rate;
 
@@ -603,7 +604,7 @@ void dsi_link_clk_disable_v2(struct msm_dsi_host *msm_host)
 static unsigned long
 dsi_adjust_pclk_for_compression(const struct drm_display_mode *mode,
 				const struct drm_dsc_config *dsc,
-				bool is_bonded_dsi)
+				bool is_bonded_dsi, unsigned long pclk_rate)
 {
 	int hdisplay, new_hdisplay, new_htotal;
 
@@ -625,18 +626,20 @@ dsi_adjust_pclk_for_compression(const struct drm_display_mode *mode,
 
 	new_htotal = mode->htotal - mode->hdisplay + new_hdisplay;
 
-	return mult_frac(mode->clock * 1000u, new_htotal, mode->htotal);
+	return mult_frac(pclk_rate, new_htotal, mode->htotal);
 }
 
-static unsigned long dsi_get_pclk_rate(const struct drm_display_mode *mode,
-		const struct drm_dsc_config *dsc, bool is_bonded_dsi)
+static unsigned long dsi_get_pclk_rate(const struct msm_dsi_host *msm_host,
+		const struct drm_display_mode *mode, bool is_bonded_dsi)
 {
-	unsigned long pclk_rate;
+	unsigned long pclk_rate = mode->clock * 1000u;
 
-	pclk_rate = mode->clock * 1000u;
-
-	if (dsc)
-		pclk_rate = dsi_adjust_pclk_for_compression(mode, dsc, is_bonded_dsi);
+	/* The XN254 command modes share the validated 120 Hz link clock. */
+	if (msm_host->xn254_fixed_link)
+		pclk_rate = 588349000;
+	if (msm_host->dsc)
+		pclk_rate = dsi_adjust_pclk_for_compression(mode, msm_host->dsc,
+							 is_bonded_dsi, pclk_rate);
 
 	/*
 	 * For bonded DSI mode, the current DRM mode has the complete width of the
@@ -656,7 +659,7 @@ unsigned long dsi_byte_clk_get_rate(struct mipi_dsi_host *host, bool is_bonded_d
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 	u8 lanes = msm_host->lanes;
 	u32 bpp = mipi_dsi_pixel_format_to_bpp(msm_host->format);
-	unsigned long pclk_rate = dsi_get_pclk_rate(mode, msm_host->dsc, is_bonded_dsi);
+	unsigned long pclk_rate = dsi_get_pclk_rate(msm_host, mode, is_bonded_dsi);
 	unsigned long pclk_bpp;
 
 	if (lanes == 0) {
@@ -675,12 +678,19 @@ unsigned long dsi_byte_clk_get_rate(struct mipi_dsi_host *host, bool is_bonded_d
 
 static void dsi_calc_pclk(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
 {
-	msm_host->pixel_clk_rate = dsi_get_pclk_rate(msm_host->mode, msm_host->dsc, is_bonded_dsi);
+	msm_host->pixel_clk_rate = dsi_get_pclk_rate(msm_host, msm_host->mode, is_bonded_dsi);
 	msm_host->byte_clk_rate = dsi_byte_clk_get_rate(&msm_host->base, is_bonded_dsi,
 							msm_host->mode);
 
 	DBG("pclk=%lu, bclk=%lu", msm_host->pixel_clk_rate,
 				msm_host->byte_clk_rate);
+	if (msm_host->dsc)
+		dev_info(&msm_host->pdev->dev,
+		 "OPD2515 DSI link pclk=%lu byte=%lu lane-bit=%lu bpc=%u bpp=%u\n",
+			 msm_host->pixel_clk_rate, msm_host->byte_clk_rate,
+			 msm_host->byte_clk_rate * 8,
+			 msm_host->dsc->bits_per_component,
+			 drm_dsc_get_bpp_int(msm_host->dsc));
 }
 
 int dsi_calc_clk_rate_6g(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
@@ -1161,9 +1171,10 @@ static void dsi_sw_reset(struct msm_dsi_host *msm_host)
 static void dsi_op_mode_config(struct msm_dsi_host *msm_host,
 					bool video_mode, bool enable)
 {
-	u32 dsi_ctrl;
+	u32 dsi_ctrl, previous;
 
-	dsi_ctrl = dsi_read(msm_host, REG_DSI_CTRL);
+	previous = dsi_read(msm_host, REG_DSI_CTRL);
+	dsi_ctrl = previous;
 
 	if (!enable) {
 		dsi_ctrl &= ~(DSI_CTRL_ENABLE | DSI_CTRL_VID_MODE_EN |
@@ -1181,6 +1192,14 @@ static void dsi_op_mode_config(struct msm_dsi_host *msm_host,
 	}
 
 	dsi_write(msm_host, REG_DSI_CTRL, dsi_ctrl);
+	if (enable)
+		dev_info_once(&msm_host->pdev->dev,
+			      "OPD2515 DSI enable: video=%d CTRL %#x -> %#x\n",
+			      video_mode, previous, dsi_ctrl);
+	else
+		dev_info_once(&msm_host->pdev->dev,
+			      "OPD2515 DSI disable: video=%d CTRL %#x -> %#x\n",
+			      video_mode, previous, dsi_ctrl);
 }
 
 static void dsi_set_tx_power_mode(int mode, struct msm_dsi_host *msm_host)
@@ -1683,6 +1702,9 @@ static void dsi_error(struct msm_dsi_host *msm_host)
 	queue_work(msm_host->workqueue, &msm_host->err_work);
 }
 
+static unsigned int dsi_irq_mdp_probe_count;
+static unsigned int dsi_irq_error_probe_count;
+
 static irqreturn_t dsi_host_irq(int irq, void *ptr)
 {
 	struct msm_dsi_host *msm_host = ptr;
@@ -1699,8 +1721,17 @@ static irqreturn_t dsi_host_irq(int irq, void *ptr)
 
 	DBG("isr=0x%x, id=%d", isr, msm_host->id);
 
-	if (isr & DSI_IRQ_ERROR)
+	if (isr & DSI_IRQ_CMD_MDP_DONE) {
+		dsi_irq_mdp_probe_count++;
+	}
+
+	if (isr & DSI_IRQ_ERROR) {
+		dsi_irq_error_probe_count++;
+		if (dsi_irq_error_probe_count <= 16)
+			pr_info("EXP090 DSI IRQ error isr=%#x count=%u\n",
+				isr, dsi_irq_error_probe_count);
 		dsi_error(msm_host);
+	}
 
 	if (isr & DSI_IRQ_VIDEO_DONE)
 		complete(&msm_host->video_comp);
@@ -1724,6 +1755,8 @@ static int dsi_host_attach(struct mipi_dsi_host *host,
 	msm_host->lanes = dsi->lanes;
 	msm_host->format = dsi->format;
 	msm_host->mode_flags = dsi->mode_flags;
+	msm_host->xn254_fixed_link = !(dsi->mode_flags & MIPI_DSI_MODE_VIDEO) &&
+		of_device_is_compatible(dsi->dev.of_node, "oppo,xn254-p-d-a0040");
 	if (dsi->dsc) {
 		msm_host->dsc = dsi->dsc;
 		if (dsi->mode_flags & MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT)
@@ -1910,12 +1943,29 @@ static int dsi_populate_dsc_params(struct msm_dsi_host *msm_host, struct drm_dsc
 	drm_dsc_set_const_params(dsc);
 	drm_dsc_set_rc_buf_thresh(dsc);
 
-	/* DPU supports only pre-SCR panels */
-	ret = drm_dsc_setup_rc_params(dsc, DRM_DSC_1_1_PRE_SCR);
+	enum drm_dsc_params_type type;
+
+	if (dsc->dsc_version_major != 1 || dsc->dsc_version_minor < 2)
+		type = DRM_DSC_1_1_PRE_SCR;
+	else if (dsc->native_420)
+		type = DRM_DSC_1_2_420;
+	else if (dsc->native_422)
+		type = DRM_DSC_1_2_422;
+	else
+		type = DRM_DSC_1_2_444;
+
+	ret = drm_dsc_setup_rc_params(dsc, type);
 	if (ret) {
 		DRM_DEV_ERROR(&msm_host->pdev->dev, "could not find DSC RC parameters\n");
 		return ret;
 	}
+
+	/* XN254 4:4:4 DSC 1.2 requires the QCOM first-line offset. */
+	if (type == DRM_DSC_1_2_444 &&
+	    dsc->bits_per_component == 10 &&
+	    dsc->bits_per_pixel == (8 << 4) &&
+	    dsc->slice_width == 840 && dsc->slice_height == 24)
+		dsc->first_line_bpg_offset = 13;
 
 	dsc->initial_scale_value = drm_dsc_initial_scale_value(dsc);
 	dsc->line_buf_depth = dsc->bits_per_component + 1;

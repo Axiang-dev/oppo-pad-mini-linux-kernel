@@ -4,6 +4,8 @@
  * Copyright (c) 2015-2018, The Linux Foundation. All rights reserved.
  */
 
+#include <linux/moduleparam.h>
+#include <linux/of.h>
 #include "dpu_hwio.h"
 #include "dpu_hw_catalog.h"
 #include "dpu_hw_intf.h"
@@ -88,6 +90,7 @@
 #define INTF_TEAR_START_POS             0x2A0
 #define INTF_TEAR_RD_PTR_IRQ            0x2A4
 #define INTF_TEAR_WR_PTR_IRQ            0x2A8
+#define INTF_TEAR_TEAR_DETECT_CTRL      0x2B8
 #define INTF_TEAR_OUT_LINE_COUNT        0x2AC
 #define INTF_TEAR_LINE_COUNT            0x2B0
 #define INTF_TEAR_AUTOREFRESH_CONFIG    0x2B4
@@ -366,33 +369,50 @@ static int dpu_hw_intf_collect_misr(struct dpu_hw_intf *intf, u32 *misr_value)
 	return dpu_hw_collect_misr(&intf->hw, INTF_MISR_CTRL, INTF_MISR_SIGNATURE, misr_value);
 }
 
+static bool opd2515_panel_te_test = true;
+module_param_named(opd2515_panel_te_test, opd2515_panel_te_test, bool, 0644);
+MODULE_PARM_DESC(opd2515_panel_te_test,
+                 "Use the OPD2515 panel TE input on the next modeset");
+
+static bool dpu_hw_intf_use_opd2515_panel_te(void)
+{
+	return READ_ONCE(opd2515_panel_te_test) &&
+	       of_machine_is_compatible("oppo,opd2515");
+}
+
 static int dpu_hw_intf_enable_te(struct dpu_hw_intf *intf,
 		struct dpu_hw_tear_check *te)
 {
 	struct dpu_hw_blk_reg_map *c;
+	u32 start_pos;
 	int cfg;
+	bool panel_te = dpu_hw_intf_use_opd2515_panel_te();
 
 	if (!intf)
 		return -EINVAL;
 
 	c = &intf->hw;
+	start_pos = panel_te ? te->vsync_init_val : te->start_pos;
 
 	cfg = BIT(19); /* VSYNC_COUNTER_EN */
-	if (te->hw_vsync_mode)
+	if (te->hw_vsync_mode || panel_te)
 		cfg |= BIT(20);
 
 	cfg |= te->vsync_count;
 
 	DPU_REG_WRITE(c, INTF_TEAR_SYNC_CONFIG_VSYNC, cfg);
-	DPU_REG_WRITE(c, INTF_TEAR_SYNC_CONFIG_HEIGHT, te->sync_cfg_height);
+	DPU_REG_WRITE(c, INTF_TEAR_SYNC_CONFIG_HEIGHT,
+		      te->sync_cfg_height * (panel_te ? 2 : 1));
 	DPU_REG_WRITE(c, INTF_TEAR_VSYNC_INIT_VAL, te->vsync_init_val);
 	DPU_REG_WRITE(c, INTF_TEAR_RD_PTR_IRQ, te->rd_ptr_irq);
-	DPU_REG_WRITE(c, INTF_TEAR_START_POS, te->start_pos);
+	DPU_REG_WRITE(c, INTF_TEAR_WR_PTR_IRQ, te->wr_ptr_irq);
+	DPU_REG_WRITE(c, INTF_TEAR_TEAR_DETECT_CTRL, te->detect_ctrl);
+	DPU_REG_WRITE(c, INTF_TEAR_START_POS, start_pos);
 	DPU_REG_WRITE(c, INTF_TEAR_SYNC_THRESH,
 			((te->sync_threshold_continue << 16) |
 			 te->sync_threshold_start));
 	DPU_REG_WRITE(c, INTF_TEAR_SYNC_WRCOUNT,
-			(te->start_pos + te->sync_threshold_start + 1));
+			(start_pos + te->sync_threshold_start + 1));
 
 	DPU_REG_WRITE(c, INTF_TEAR_TEAR_CHECK_EN, 1);
 
@@ -453,6 +473,8 @@ static int dpu_hw_intf_connect_external_te(struct dpu_hw_intf *intf,
 
 	if (!intf)
 		return -EINVAL;
+
+	enable_external_te &= dpu_hw_intf_use_opd2515_panel_te();
 
 	c = &intf->hw;
 	cfg = DPU_REG_READ(c, INTF_TEAR_SYNC_CONFIG_VSYNC);

@@ -29,6 +29,7 @@
 #include <linux/of.h>
 #include <linux/pm_qos.h>
 #include <linux/units.h>
+#include <linux/math64.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/devfreq.h>
@@ -1789,6 +1790,28 @@ static ssize_t trans_stat_store(struct device *dev,
 }
 static DEVICE_ATTR_RW(trans_stat);
 
+static ssize_t load_show(struct device *dev, struct device_attribute *attr,
+			 char *buf)
+{
+	struct devfreq *df = to_devfreq(dev);
+	unsigned long busy, total;
+
+	guard(mutex)(&df->lock);
+
+	if (df->stop_polling)
+		return sysfs_emit(buf, "0\n");
+
+	busy = df->last_status.busy_time;
+	total = df->last_status.total_time;
+	if (!total)
+		return -ENODATA;
+
+	/* Use the governor's cached sample without reading or waking the device. */
+	return sysfs_emit(buf, "%llu\n",
+			  mul_u64_u64_div_u64(min(busy, total), 100, total));
+}
+static DEVICE_ATTR_RO(load);
+
 static struct attribute *devfreq_attrs[] = {
 	&dev_attr_name.attr,
 	&dev_attr_governor.attr,
@@ -1799,6 +1822,7 @@ static struct attribute *devfreq_attrs[] = {
 	&dev_attr_min_freq.attr,
 	&dev_attr_max_freq.attr,
 	&dev_attr_trans_stat.attr,
+	&dev_attr_load.attr,
 	NULL,
 };
 

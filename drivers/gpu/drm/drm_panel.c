@@ -216,7 +216,18 @@ static void panel_bridge_debugfs_init(struct drm_bridge *bridge,
 		panel->funcs->debugfs_init(panel, root);
 }
 
+static void panel_bridge_mode_set(struct drm_bridge *bridge,
+				  const struct drm_display_mode *mode,
+				  const struct drm_display_mode *adjusted_mode)
+{
+	struct drm_panel *panel = drm_bridge_to_panel(bridge);
+
+	if (panel->funcs->mode_set)
+		panel->funcs->mode_set(panel, mode);
+}
+
 static const struct drm_bridge_funcs panel_bridge_bridge_funcs = {
+	.mode_set = panel_bridge_mode_set,
 	.attach = panel_bridge_attach,
 	.detach = panel_bridge_detach,
 	.atomic_pre_enable = panel_bridge_atomic_pre_enable,

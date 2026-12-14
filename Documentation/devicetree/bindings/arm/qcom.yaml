@@ -243,6 +243,11 @@ properties:
 
       - items:
           - enum:
+              - motorola,vantage
+          - const: qcom,molokai
+
+      - items:
+          - enum:
               - microsoft,dempsey
               - microsoft,makepeace
               - microsoft,moneypenny
