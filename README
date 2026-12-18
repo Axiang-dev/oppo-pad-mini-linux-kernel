@@ -1,3 +1,17 @@
+OPPO Pad Mini OPD2515 kernel port
+=================================
+
+This tree hosts the source used to build Linux #184 for the OPPO Pad Mini
+(OPD2515). The pinned #184 commit has been built independently by GitHub
+Actions and booted on one OPD2515 into ArmadaOS. Display, touch, Wi-Fi, speaker
+playback and USB peripherals have been exercised on that device.
+
+System image assembly, local stock firmware acquisition, installation and
+recovery are documented in the companion project:
+https://github.com/Axiang-dev/oppo-pad-mini-linux
+
+The upstream Linux README follows.
+
 Linux kernel
 ============
 
