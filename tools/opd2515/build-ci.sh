@@ -30,6 +30,9 @@ make_args=(make -C "$source_root" "O=$output_root")
 mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
+    drivers/bluetooth/btbcm.ko \
+    drivers/bluetooth/btqca.ko \
+    drivers/bluetooth/hci_uart.ko \
     drivers/gpu/drm/msm/msm.ko \
     drivers/gpu/drm/panel/panel-novatek-nt37801.ko \
     drivers/input/touchscreen/goodix_berlin_core.ko \
