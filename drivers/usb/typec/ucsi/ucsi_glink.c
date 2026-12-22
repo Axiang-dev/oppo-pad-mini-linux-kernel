@@ -215,7 +215,8 @@ static void pmic_glink_ucsi_connector_status(struct ucsi_connector *con)
 	u8 partner = UCSI_CONSTAT(con, PARTNER_TYPE);
 
 	if (con->num == 1)
-		opd_otg_status(ucsi->opd_otg, UCSI_CONSTAT(con, CONNECTED) &&
+		opd_otg_status(ucsi->opd_otg, UCSI_CONSTAT(con, CONNECTED),
+			       UCSI_CONSTAT(con, CONNECTED) &&
 			       UCSI_CONSTAT(con, PWR_DIR) == TYPEC_SOURCE &&
 			       (partner == UCSI_CONSTAT_PARTNER_TYPE_UFP ||
 				partner == UCSI_CONSTAT_PARTNER_TYPE_CABLE_AND_UFP));

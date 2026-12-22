@@ -8,7 +8,14 @@
 #define OPD_OTG_NOTIFY		0x07
 #define OPD_OTG_ATTACH		0x50
 #define OPD_OTG_DETACH		0x51
+#define OPD_OTG_CID_EVENT	0x53
 #define OPD_OTG_SET		0x300
+#define OPD_OTG_GET		0x301
+#define OPD_OTG_AP_ENABLE	12
+#define OPD_OTG_CID_STATUS	16
+#define OPD_OTG_REDETECT_MS	500
+#define OPD_OTG_STARTUP_CHECK_MS	2000
+#define OPD_OTG_CID_SAMPLES	3
 #define OPD_OTG_ENABLE		19
 #define OPD_OTG_CURRENT		59
 #define OPD_OTG_TRIAL_MA	500
@@ -43,6 +50,15 @@ struct opd_otg_state {
 	spinlock_t lock;
 	struct completion ack;
 	u32 pending;
+	u32 pending_opcode;
+	u32 reply_value;
+	unsigned long redetect_at;
+	unsigned long cid_interval;
+	bool redetect_pending;
+	bool redetect_used;
+	u8 cid_samples;
+	bool connected;
+	bool connector_known;
 	s32 status;
 	bool online;
 	bool request;
@@ -86,7 +102,24 @@ static bool opd_otg_requested(struct opd_otg_state *otg)
 	       (!otg->attempted || otg->epoch == otg->attempt_epoch);
 }
 
-static void opd_otg_status(struct opd_otg_state *otg, bool source_host)
+/* Called with the OTG state lock held. The worker checks the current
+ * connection state again before reading CID or requesting a retry.
+ */
+static void opd_otg_queue_cid_check(struct opd_otg_state *otg, unsigned int delay_ms)
+{
+	if (opd2515_otg_trial != 2 || !otg->online || otg->request ||
+	    otg->connected || otg->redetect_pending || otg->redetect_used)
+		return;
+
+	otg->redetect_pending = true;
+	otg->cid_samples = 0;
+	otg->cid_interval = msecs_to_jiffies(delay_ms);
+	otg->redetect_at = jiffies + otg->cid_interval;
+	queue_delayed_work(system_percpu_wq, &otg->work, otg->cid_interval);
+}
+
+static void opd_otg_status(struct opd_otg_state *otg, bool connected,
+			   bool source_host)
 {
 	if (!otg)
 		return;
@@ -94,6 +127,14 @@ static void opd_otg_status(struct opd_otg_state *otg, bool source_host)
 	guard(spinlock_irqsave)(&otg->lock);
 	if (otg->source_host && !source_host)
 		otg->epoch++;
+	otg->connected = connected;
+	if (connected) {
+		otg->redetect_pending = false;
+	} else if (!otg->connector_known) {
+		/* A hub present at boot may never generate a CID notification. */
+		opd_otg_queue_cid_check(otg, OPD_OTG_STARTUP_CHECK_MS);
+	}
+	otg->connector_known = true;
 	otg->source_host = source_host;
 	mod_delayed_work(system_percpu_wq, &otg->work, 0);
 }
@@ -111,16 +152,22 @@ static void opd_otg_message(const void *data, size_t len, void *priv)
 		event = le32_to_cpu(reply->property);
 		if (event == OPD_OTG_ATTACH || event == OPD_OTG_DETACH) {
 			otg->request = event == OPD_OTG_ATTACH;
+			otg->redetect_pending = false;
+			if (!otg->request)
+				otg->redetect_used = false;
 			if (!otg->request) {
 				otg->source_host = false;
 				otg->epoch++;
 			}
 			mod_delayed_work(system_percpu_wq, &otg->work, 0);
+		} else if (event == OPD_OTG_CID_EVENT) {
+			opd_otg_queue_cid_check(otg, OPD_OTG_REDETECT_MS);
 		}
-	} else if (opcode == OPD_OTG_SET && len == sizeof(*reply) &&
+	} else if (opcode == otg->pending_opcode && len == sizeof(*reply) &&
 		   le32_to_cpu(hdr->type) == MSG_TYPE_REQ_RESP && otg->pending &&
 		   le32_to_cpu(reply->property) == otg->pending) {
 		otg->pending = 0;
+		otg->reply_value = le32_to_cpu(reply->value);
 		otg->status = (s32)le32_to_cpu(reply->status);
 		complete(&otg->ack);
 	}
@@ -132,6 +179,10 @@ static void opd_otg_service(void *priv, int state)
 
 	guard(spinlock_irqsave)(&otg->lock);
 	otg->online = state == SERVREG_SERVICE_STATE_UP;
+	otg->connected = false;
+	otg->connector_known = false;
+	otg->redetect_pending = false;
+	otg->redetect_used = false;
 	otg->request = false;
 	otg->source_host = false;
 	otg->epoch++;
@@ -143,13 +194,21 @@ static void opd_otg_service(void *priv, int state)
 	mod_delayed_work(system_percpu_wq, &otg->work, 0);
 }
 
-static int opd_otg_set(struct opd_otg_state *otg, u32 property, u32 value)
+static bool opd_otg_can_redetect(struct opd_otg_state *otg, u32 epoch)
+{
+	return otg->online && !otg->connected && !otg->request &&
+	       !otg->output_possible && !otg->stopping && !otg->timed_out &&
+	       otg->epoch == epoch;
+}
+
+static int opd_otg_transfer(struct opd_otg_state *otg, u32 opcode,
+			    u32 property, u32 value, u32 epoch)
 {
 	struct opd_otg_req req = {
 		.hdr = {
 			.owner = cpu_to_le32(PMIC_GLINK_OWNER_BATTMGR),
 			.type = cpu_to_le32(MSG_TYPE_REQ_RESP),
-			.opcode = cpu_to_le32(OPD_OTG_SET),
+			.opcode = cpu_to_le32(opcode),
 		},
 		.property = cpu_to_le32(property),
 		.value = cpu_to_le32(value),
@@ -157,10 +216,16 @@ static int opd_otg_set(struct opd_otg_state *otg, u32 property, u32 value)
 	int ret;
 
 	scoped_guard(spinlock_irqsave, &otg->lock) {
-		if (!otg->online || (value && (!otg->request || !otg->source_host ||
-					     otg->epoch != otg->attempt_epoch)))
+		if (property == OPD_OTG_CID_STATUS || property == OPD_OTG_AP_ENABLE) {
+			if (!opd_otg_can_redetect(otg, epoch))
+				return -ENOTCONN;
+		} else if (!otg->online ||
+			   (value && (!otg->request || !otg->source_host ||
+				      otg->epoch != otg->attempt_epoch))) {
 			return -ENOTCONN;
+		}
 		reinit_completion(&otg->ack);
+		otg->pending_opcode = opcode;
 		otg->pending = property;
 	}
 
@@ -175,6 +240,63 @@ static int opd_otg_set(struct opd_otg_state *otg, u32 property, u32 value)
 	guard(spinlock_irqsave)(&otg->lock);
 	otg->pending = 0;
 	return ret ?: otg->status;
+}
+
+static int opd_otg_set(struct opd_otg_state *otg, u32 property, u32 value)
+{
+	return opd_otg_transfer(otg, OPD_OTG_SET, property, value, 0);
+}
+
+static void opd_otg_maybe_redetect(struct opd_otg_state *otg)
+{
+	unsigned long now;
+	u32 epoch;
+	int ret;
+
+	scoped_guard(spinlock_irqsave, &otg->lock) {
+		if (!otg->redetect_pending)
+			return;
+		epoch = otg->epoch;
+		if (!opd_otg_can_redetect(otg, epoch)) {
+			otg->redetect_pending = false;
+			return;
+		}
+		now = jiffies;
+		if (time_before(now, otg->redetect_at)) {
+			queue_delayed_work(system_percpu_wq, &otg->work,
+					   otg->redetect_at - now);
+			return;
+		}
+		otg->redetect_pending = false;
+		otg->cid_samples++;
+	}
+
+	ret = opd_otg_transfer(otg, OPD_OTG_GET, OPD_OTG_CID_STATUS, 0, epoch);
+	dev_info_ratelimited(otg->dev, "OPD2515 OTG: CID query result %d value %u\n",
+			     ret, ret ? 0 : otg->reply_value);
+	if (ret)
+		return;
+
+	if (otg->reply_value != 1) {
+		scoped_guard(spinlock_irqsave, &otg->lock) {
+			if (otg->cid_samples < OPD_OTG_CID_SAMPLES &&
+			    opd_otg_can_redetect(otg, epoch)) {
+				otg->redetect_pending = true;
+				otg->redetect_at = jiffies + otg->cid_interval;
+				queue_delayed_work(system_percpu_wq, &otg->work, otg->cid_interval);
+			}
+		}
+		return;
+	}
+
+	scoped_guard(spinlock_irqsave, &otg->lock) {
+		if (!opd_otg_can_redetect(otg, epoch))
+			return;
+		otg->redetect_pending = false;
+		otg->redetect_used = true;
+	}
+	ret = opd_otg_transfer(otg, OPD_OTG_SET, OPD_OTG_AP_ENABLE, 1, epoch);
+	dev_info_ratelimited(otg->dev, "OPD2515 OTG: connector redetect result %d\n", ret);
 }
 
 static bool opd_otg_cool(struct opd_otg_state *otg)
@@ -223,6 +345,7 @@ static void opd_otg_work(struct work_struct *work)
 			otg->attempted = false;
 	}
 
+	opd_otg_maybe_redetect(otg);
 	requested = opd_otg_requested(otg);
 	host = requested && usb_role_switch_get_role(otg->role_switch) == USB_ROLE_HOST;
 	if (otg->output_possible) {
@@ -351,6 +474,7 @@ static int opd_otg_suspend(struct opd_otg_state *otg)
 	scoped_guard(spinlock_irqsave, &otg->lock) {
 		busy = otg->output_possible || (otg->request && otg->source_host);
 		if (!busy) {
+			otg->redetect_pending = false;
 			otg->request = false;
 			otg->source_host = false;
 			otg->epoch++;
