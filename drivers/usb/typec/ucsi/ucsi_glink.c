@@ -484,7 +484,8 @@ static int pmic_glink_ucsi_probe(struct auxiliary_device *adev,
 		return PTR_ERR(ucsi->client);
 
 	if (ucsi->opd_otg) {
-		dev_info(dev, "OPD2515 OTG trial %u armed\n", opd2515_otg_trial);
+		dev_info(dev, "OPD2515 OTG power management ready (%s)\n",
+			 opd_otg_powered() ? "enabled" : "dry run");
 		pmic_glink_client_register(ucsi->opd_otg->client);
 	}
 	pmic_glink_client_register(ucsi->client);
