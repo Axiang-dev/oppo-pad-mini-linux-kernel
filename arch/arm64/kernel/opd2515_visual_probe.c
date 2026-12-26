@@ -36,7 +36,6 @@
 void __init opd2515_visual_entry_probe(phys_addr_t boot_fdt);
 void __init opd2515_visual_initcall(int level, unsigned int index, initcall_t call);
 void __init opd2515_visual_mark(unsigned int stage);
-void __init opd2515_visual_mark_plain(unsigned int stage);
 void __init opd2515_visual_text(const char *tag, const char *detail);
 void opd2515_visual_log(const char *fmt, ...);
 void opd2515_visual_retire(void);
@@ -437,14 +436,6 @@ void __init opd2515_visual_mark(unsigned int stage)
 {
 #ifdef CONFIG_OPD2515_PERSISTENT_LOG
 	opd2515_persist_log("visual mark: %u\n", stage);
-#endif
-	opd2515_visual_log("STAGE %u", stage);
-}
-
-void __init opd2515_visual_mark_plain(unsigned int stage)
-{
-#ifdef CONFIG_OPD2515_PERSISTENT_LOG
-	opd2515_persist_log("visual plain: %u\n", stage);
 #endif
 	opd2515_visual_log("STAGE %u", stage);
 }

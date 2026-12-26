@@ -1483,9 +1483,6 @@ static void __init do_initcall_level(int level, char *command_line)
 	initcall_entry_t *fn;
 	unsigned int initcall_index = 0;
 
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
-	opd2515_visual_mark_plain(49 + level * 2);
-#endif
 	parse_args(initcall_level_names[level],
 		   command_line, __start___param,
 		   __stop___param - __start___param,
@@ -1510,7 +1507,6 @@ static void __init do_initcall_level(int level, char *command_line)
 #endif
 	}
 #ifdef CONFIG_OPD2515_VISUAL_ENTRY
-	opd2515_visual_mark_plain(50 + level * 2);
 	opd2515_visual_text("LEVEL DONE", initcall_level_names[level]);
 #endif
 #ifdef CONFIG_OPD2515_PERSISTENT_LOG
