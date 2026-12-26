@@ -17,7 +17,6 @@
 
 #include <video/mipi_display.h>
 
-#include "panel-novatek-nt37801-sequences.h"
 #include "panel-novatek-nt37801-xn254-init.h"
 
 struct novatek_nt37801 {
@@ -55,13 +54,8 @@ struct nt37801_panel_desc {
 	bool has_panel_en;
 	u16 default_brightness;
 	u16 max_brightness;
-	/* bring-up sequence: either the built-in function or a raw FDT stream */
 	void (*on)(struct novatek_nt37801 *ctx,
 		   struct mipi_dsi_multi_context *dsi_ctx);
-	const u8 *on_seq;
-	size_t on_seq_len;
-	const u8 *off_seq;
-	size_t off_seq_len;
 };
 
 static const struct regulator_bulk_data novatek_nt37801_supplies[] = {
@@ -182,11 +176,12 @@ static void oppo_xn254_on(struct novatek_nt37801 *ctx,
 	/*
 	 * Replay the vendor panel sequence one DCS command at a time.
 	 *
-	 * The table is the verbatim qcom,mdss-dsi-on-command of the vendor panel
+	 * The table contains payloads from the qcom,mdss-dsi-on-command of the vendor panel
 	 * definition for this exact panel (dsi-panel-XN254-P-D-A0040-dsc-cmd.dtsi):
-	 * 238 commands / 2793 bytes, including SET_COLUMN_ADDRESS (0x2A),
+	 * 238 commands / 2793 encoded bytes, including SET_COLUMN_ADDRESS (0x2A),
 	 * SET_PAGE_ADDRESS (0x2B), SET_TEAR_ON (0x35) and the 120 Hz timing
-	 * switch (0x2F 01).
+	 * switch (0x2F 01). The raw stream also specified 30 and 120 ms
+	 * waits at indices 31 and 227. Keep existing startup timing here.
 	 *
 	 * mipi_dsi_dcs_write_buffer() chooses the short or long packet format
 	 * from the payload length, so the original packet types are preserved.
@@ -337,9 +332,13 @@ static int oppo_xn254_unprepare(struct drm_panel *panel)
 
 	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 
-	if (ctx->desc->off_seq)
-		mipi_dsi_dcs_write_buffer_multi(&dsi_ctx, ctx->desc->off_seq,
-						ctx->desc->off_seq_len);
+	/* Send each vendor DCS payload separately, without the seven-byte headers. */
+	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_DISPLAY_OFF, 0x00);
+	msleep(10);
+	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_ENTER_SLEEP_MODE, 0x00);
+	if (dsi_ctx.accum_err)
+		dev_warn(&dsi->dev, "XN254 shutdown command failed: %d\n",
+			 dsi_ctx.accum_err);
 	msleep(120);
 
 	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
@@ -633,10 +632,6 @@ static const struct nt37801_panel_desc novatek_nt37801_desc = {
 	.default_brightness = 4095,
 	.max_brightness = 4095,
 	.on = NULL,			/* uses the built-in bring-up below */
-	.on_seq = NULL,
-	.on_seq_len = 0,
-	.off_seq = NULL,
-	.off_seq_len = 0,
 };
 
 static const struct nt37801_panel_desc oppo_xn254_desc = {
@@ -660,10 +655,6 @@ static const struct nt37801_panel_desc oppo_xn254_desc = {
 	.default_brightness = 1638,
 	.max_brightness = 4094,
 	.on = oppo_xn254_on,
-	.on_seq = xn254_on_sequence,
-	.on_seq_len = ARRAY_SIZE(xn254_on_sequence),
-	.off_seq = xn254_off_sequence,
-	.off_seq_len = ARRAY_SIZE(xn254_off_sequence),
 };
 
 static const struct of_device_id novatek_nt37801_of_match[] = {

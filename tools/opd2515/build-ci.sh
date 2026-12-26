@@ -6,7 +6,7 @@ source_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 output_root=$(realpath -m -- "${1:?Pass an out-of-tree build directory}")
 export ARCH=arm64
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
-export KBUILD_BUILD_VERSION=186
+export KBUILD_BUILD_VERSION=187
 jobs=${JOBS:-$(nproc)}
 dtb=arch/arm64/boot/dts/qcom/molokai-oppo-ivy.dtb
 
@@ -27,7 +27,7 @@ dtc -q -I dts -O dtb -o "$output_root/$dtb" \
 make_args=(make -C "$source_root" "O=$output_root")
 "${make_args[@]}" olddefconfig
 grep -Fxq CONFIG_OPD2515_ICC_BOOT_QUIRKS=y "$config"
-grep -Fxq CONFIG_OPD2515_VISUAL_ENTRY=y "$config"
+grep -Fxq '# CONFIG_OPD2515_VISUAL_ENTRY is not set' "$config"
 "${make_args[@]}" -o "$dtb" -j"$jobs" Image modules
 mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"

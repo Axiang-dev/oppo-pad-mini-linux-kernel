@@ -20,6 +20,8 @@
 #define OPD_OTG_CURRENT		59
 #define OPD_OTG_TRIAL_MA	500
 #define OPD_OTG_ROLE_POLL_MS	5
+/* Match the UCSI command timeout while DWC3 commits the host role. */
+#define OPD_OTG_ROLE_TIMEOUT_MS	5000
 #define OPD_OTG_POLL_MS		200
 
 /* The stock 855 table reports 57 C at 375 mV after truncation to mV. */
@@ -53,6 +55,9 @@ struct opd_otg_state {
 	u32 pending_opcode;
 	u32 reply_value;
 	unsigned long redetect_at;
+	unsigned long role_wait_until;
+	u32 role_wait_epoch;
+	bool role_wait_started;
 	unsigned long cid_interval;
 	bool redetect_pending;
 	bool redetect_used;
@@ -76,9 +81,20 @@ struct opd_otg_state {
 	struct attribute_group output_group;
 };
 
+static bool opd2515_otg_enable;
+module_param(opd2515_otg_enable, bool, 0444);
+MODULE_PARM_DESC(opd2515_otg_enable, "Enable OPD2515 hub power management");
+
+/* Older ArmadaOS roots still pass this parameter when loading UCSI. */
 static unsigned int opd2515_otg_trial;
 module_param(opd2515_otg_trial, uint, 0444);
-MODULE_PARM_DESC(opd2515_otg_trial, "OPD2515 test: 0 inactive, 1 dry run, 2 powered test per attachment");
+MODULE_PARM_DESC(opd2515_otg_trial, "Legacy OPD2515 selector: 0 inactive, 1 dry run, 2 powered");
+
+static bool opd_otg_powered(void)
+{
+	return opd2515_otg_trial != 1 &&
+	       (opd2515_otg_enable || opd2515_otg_trial == 2);
+}
 
 static ssize_t otg_output_possible_show(struct device *dev,
 					struct device_attribute *attr, char *buf)
@@ -107,7 +123,7 @@ static bool opd_otg_requested(struct opd_otg_state *otg)
  */
 static void opd_otg_queue_cid_check(struct opd_otg_state *otg, unsigned int delay_ms)
 {
-	if (opd2515_otg_trial != 2 || !otg->online || otg->request ||
+	if (!opd_otg_powered() || !otg->online || otg->request ||
 	    otg->connected || otg->redetect_pending || otg->redetect_used)
 		return;
 
@@ -125,8 +141,15 @@ static void opd_otg_status(struct opd_otg_state *otg, bool connected,
 		return;
 
 	guard(spinlock_irqsave)(&otg->lock);
-	if (otg->source_host && !source_host)
+	/* UCSI may report a disconnect even when GLINK lost its detach. */
+	if (otg->connected && !connected) {
+		otg->request = false;
+		otg->redetect_used = false;
+		otg->redetect_pending = false;
 		otg->epoch++;
+	} else if (otg->source_host && !source_host) {
+		otg->epoch++;
+	}
 	otg->connected = connected;
 	if (connected) {
 		otg->redetect_pending = false;
@@ -230,14 +253,12 @@ static int opd_otg_transfer(struct opd_otg_state *otg, u32 opcode,
 	}
 
 	ret = pmic_glink_send(otg->client, &req, sizeof(req));
-	if (ret == -ETIMEDOUT)
-		otg->timed_out = true;
-	if (!ret && !wait_for_completion_timeout(&otg->ack, msecs_to_jiffies(500))) {
-		otg->timed_out = true;
+	if (!ret && !wait_for_completion_timeout(&otg->ack, msecs_to_jiffies(500)))
 		ret = -ETIMEDOUT;
-	}
 
 	guard(spinlock_irqsave)(&otg->lock);
+	if (ret == -ETIMEDOUT)
+		otg->timed_out = true;
 	otg->pending = 0;
 	return ret ?: otg->status;
 }
@@ -331,6 +352,28 @@ static void opd_otg_off(struct opd_otg_state *otg)
 	dev_info(otg->dev, "OPD2515 OTG: %s off\n", opd2515_otg_trial == 1 ? "dry run" : "firmware acknowledged");
 }
 
+static void opd_otg_wait_for_host(struct opd_otg_state *otg)
+{
+	guard(spinlock_irqsave)(&otg->lock);
+
+	if (!otg->online || !otg->request || !otg->source_host || otg->attempted)
+		return;
+
+	if (!otg->role_wait_started || otg->role_wait_epoch != otg->epoch) {
+		otg->role_wait_started = true;
+		otg->role_wait_epoch = otg->epoch;
+		otg->role_wait_until = jiffies + msecs_to_jiffies(OPD_OTG_ROLE_TIMEOUT_MS);
+	}
+	if (time_before(jiffies, otg->role_wait_until)) {
+		queue_delayed_work(system_percpu_wq, &otg->work,
+				   msecs_to_jiffies(OPD_OTG_ROLE_POLL_MS));
+		return;
+	}
+
+	/* A later connector or firmware event can check the role again. */
+	dev_warn_ratelimited(otg->dev, "OPD2515 OTG: timed out waiting for the host role\n");
+}
+
 static void opd_otg_work(struct work_struct *work)
 {
 	struct opd_otg_state *otg = container_of(to_delayed_work(work), struct opd_otg_state, work);
@@ -363,7 +406,7 @@ static void opd_otg_work(struct work_struct *work)
 			return;
 		}
 
-		if (opd2515_otg_trial == 2) {
+		if (opd_otg_powered()) {
 			ret = opd_otg_set(otg, OPD_OTG_CURRENT, OPD_OTG_TRIAL_MA);
 			if (ret) {
 				dev_warn(otg->dev, "OPD2515 OTG: current limit request failed: %d\n", ret);
@@ -389,9 +432,8 @@ static void opd_otg_work(struct work_struct *work)
 	if (otg->output_possible)
 		queue_delayed_work(system_percpu_wq, &otg->work,
 				   msecs_to_jiffies(OPD_OTG_POLL_MS));
-	else if (requested && !otg->attempted)
-		queue_delayed_work(system_percpu_wq, &otg->work,
-				   msecs_to_jiffies(OPD_OTG_ROLE_POLL_MS));
+	else if (requested)
+		opd_otg_wait_for_host(otg);
 }
 
 static void opd_otg_put_role(void *data)
@@ -404,7 +446,8 @@ static struct opd_otg_state *opd_otg_init(struct device *dev, struct fwnode_hand
 	struct opd_otg_state *otg;
 	int ret;
 
-	if (!opd2515_otg_trial || opd2515_otg_trial > 2 ||
+	if ((!opd_otg_powered() && opd2515_otg_trial != 1) ||
+	    opd2515_otg_trial > 2 ||
 	    !device_is_compatible(dev->parent, "oppo,opd2515-usb-pmic-glink") ||
 	    !fwnode_property_present(port, "io-channels"))
 		return NULL;
@@ -436,7 +479,7 @@ static struct opd_otg_state *opd_otg_init(struct device *dev, struct fwnode_hand
 	if (IS_ERR(otg->client))
 		return ERR_CAST(otg->client);
 
-	if (opd2515_otg_trial == 2 &&
+	if (opd_otg_powered() &&
 	    fwnode_property_present(port, "oppo,usb-otg-suspend")) {
 		sysfs_attr_init(&otg->output_attr.attr);
 		otg->output_attr.attr.name = "otg_output_possible";
