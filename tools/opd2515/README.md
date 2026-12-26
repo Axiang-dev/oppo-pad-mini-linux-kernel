@@ -1,7 +1,7 @@
 # OPD2515 kernel
 
-This branch builds the **#187 test kernel** with its own module directory,
-`7.4.0-rc1-opd2515-maint3`. The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
+This branch builds the **#188 test kernel** with its own module directory,
+`7.4.0-rc1-opd2515-maint4`. The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
 pins the earlier #184 source at `a47efd786`. The two module directories are
 not interchangeable. Keep the matching system and kernel revisions together.
 
