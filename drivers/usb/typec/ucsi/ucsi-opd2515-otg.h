@@ -15,7 +15,6 @@
 #define OPD_OTG_CID_STATUS	16
 #define OPD_OTG_REDETECT_MS	500
 #define OPD_OTG_STARTUP_CHECK_MS	2000
-#define OPD_OTG_CID_SAMPLES	3
 #define OPD_OTG_ENABLE		19
 #define OPD_OTG_CURRENT		59
 #define OPD_OTG_TRIAL_MA	500
@@ -58,10 +57,9 @@ struct opd_otg_state {
 	unsigned long role_wait_until;
 	u32 role_wait_epoch;
 	bool role_wait_started;
-	unsigned long cid_interval;
 	bool redetect_pending;
 	bool redetect_used;
-	u8 cid_samples;
+	u8 cid_retries;
 	bool connected;
 	bool connector_known;
 	s32 status;
@@ -128,10 +126,9 @@ static void opd_otg_queue_cid_check(struct opd_otg_state *otg, unsigned int dela
 		return;
 
 	otg->redetect_pending = true;
-	otg->cid_samples = 0;
-	otg->cid_interval = msecs_to_jiffies(delay_ms);
-	otg->redetect_at = jiffies + otg->cid_interval;
-	queue_delayed_work(system_percpu_wq, &otg->work, otg->cid_interval);
+	otg->cid_retries = 0;
+	otg->redetect_at = jiffies + msecs_to_jiffies(delay_ms);
+	queue_delayed_work(system_percpu_wq, &otg->work, msecs_to_jiffies(delay_ms));
 }
 
 static void opd_otg_status(struct opd_otg_state *otg, bool connected,
@@ -270,7 +267,14 @@ static int opd_otg_set(struct opd_otg_state *otg, u32 property, u32 value)
 
 static void opd_otg_maybe_redetect(struct opd_otg_state *otg)
 {
-	unsigned long now;
+	/* CID was still zero at 1.5 s, but read as one at 113 s.
+	 * Keep early samples fast and bound the tail to 15 extra reads.
+	 */
+	static const unsigned int retry_ms[] = {
+		500, 500, 500, 1000, 1000, 2000, 2000, 4000, 4000,
+		8000, 16000, 20000, 20000, 20000, 16000,
+	};
+	unsigned long now, delay;
 	u32 epoch;
 	int ret;
 
@@ -289,7 +293,6 @@ static void opd_otg_maybe_redetect(struct opd_otg_state *otg)
 			return;
 		}
 		otg->redetect_pending = false;
-		otg->cid_samples++;
 	}
 
 	ret = opd_otg_transfer(otg, OPD_OTG_GET, OPD_OTG_CID_STATUS, 0, epoch);
@@ -299,14 +302,16 @@ static void opd_otg_maybe_redetect(struct opd_otg_state *otg)
 		return;
 
 	if (otg->reply_value != 1) {
-		scoped_guard(spinlock_irqsave, &otg->lock) {
-			if (otg->cid_samples < OPD_OTG_CID_SAMPLES &&
-			    opd_otg_can_redetect(otg, epoch)) {
-				otg->redetect_pending = true;
-				otg->redetect_at = jiffies + otg->cid_interval;
-				queue_delayed_work(system_percpu_wq, &otg->work, otg->cid_interval);
-			}
-		}
+		guard(spinlock_irqsave)(&otg->lock);
+
+		if (otg->reply_value || otg->cid_retries >= ARRAY_SIZE(retry_ms) ||
+		    otg->redetect_pending || !opd_otg_can_redetect(otg, epoch))
+			return;
+
+		delay = msecs_to_jiffies(retry_ms[otg->cid_retries++]);
+		otg->redetect_pending = true;
+		otg->redetect_at = jiffies + delay;
+		queue_delayed_work(system_percpu_wq, &otg->work, delay);
 		return;
 	}
 
