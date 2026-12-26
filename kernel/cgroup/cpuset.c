@@ -38,10 +38,6 @@
 #include <linux/workqueue.h>
 #include <linux/task_work.h>
 #include <linux/llist.h>
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
-extern void __init opd2515_visual_mark_plain(unsigned int stage);
-#endif
-
 DEFINE_STATIC_KEY_FALSE(cpusets_pre_enable_key);
 DEFINE_STATIC_KEY_FALSE(cpusets_enabled_key);
 
@@ -1320,7 +1316,6 @@ static void partition_xcpus_add(int new_prs, struct cpuset *parent,
 	lockdep_assert_held(&callback_lock);
 	if (!parent)
 		parent = &top_cpuset;
-
 
 	if (parent == &top_cpuset)
 		cpumask_or(subpartitions_cpus, subpartitions_cpus, xcpus);
@@ -3675,7 +3670,6 @@ static struct cftype dfl_files[] = {
 	{ }	/* terminate */
 };
 
-
 /**
  * cpuset_css_alloc - Allocate a cpuset css
  * @parent_css: Parent css of the control group that the new cpuset will be
@@ -4209,9 +4203,6 @@ static int cpuset_track_online_nodes(struct notifier_block *self,
  */
 void __init cpuset_init_smp(void)
 {
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
-	opd2515_visual_mark_plain(65);
-#endif
 	/*
 	 * cpus_allowd/mems_allowed set to v2 values in the initial
 	 * cpuset_bind() call will be reset to v1 values in another
@@ -4223,14 +4214,8 @@ void __init cpuset_init_smp(void)
 	top_cpuset.effective_mems = node_states[N_MEMORY];
 
 	hotplug_node_notifier(cpuset_track_online_nodes, CPUSET_CALLBACK_PRI);
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
-	opd2515_visual_mark_plain(66);
-#endif
 
 	cpuset_migrate_mm_wq = alloc_ordered_workqueue("cpuset_migrate_mm", 0);
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
-	opd2515_visual_mark_plain(67);
-#endif
 	BUG_ON(!cpuset_migrate_mm_wq);
 }
 

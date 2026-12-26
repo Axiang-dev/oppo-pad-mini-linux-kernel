@@ -1375,14 +1375,15 @@ int a6xx_gmu_resume(struct a6xx_gpu *a6xx_gpu)
 		status = GMU_COLD_BOOT;
 	}
 
-	dev_info(gmu->dev, "opd2515-gmu: resume boot=%s\n",
+	dev_dbg(gmu->dev, "opd2515-gmu: resume boot=%s\n",
 		 status == GMU_WARM_BOOT ? "warm" : "cold");
 	ret = a6xx_gmu_fw_start(gmu, status);
 	if (ret)
 		goto disable_irq;
 
 	ret = a6xx_hfi_start(gmu, status);
-	dev_info(gmu->dev, "opd2515-gmu: hfi-start ret=%d\n", ret);
+	if (ret)
+		dev_err(gmu->dev, "opd2515-gmu: hfi-start ret=%d\n", ret);
 	if (ret)
 		goto disable_irq;
 
@@ -1440,11 +1441,12 @@ static void a6xx_gmu_shutdown(struct a6xx_gmu *gmu)
 	 * oob_gpu handshake wasn't done after the last wake up. So do a dummy handshake here when
 	 * required
 	 */
-	dev_info(gmu->dev, "opd2515-gmu: shutdown needs_hw_init=%d\n",
+	dev_dbg(gmu->dev, "opd2515-gmu: shutdown needs_hw_init=%d\n",
 		 adreno_gpu->base.needs_hw_init);
 	if (adreno_gpu->base.needs_hw_init) {
 		ret = a6xx_gmu_set_oob(&a6xx_gpu->gmu, GMU_OOB_GPU_SET);
-		dev_info(gmu->dev, "opd2515-gmu: shutdown oob ret=%d\n", ret);
+		if (ret)
+			dev_err(gmu->dev, "opd2515-gmu: shutdown oob ret=%d\n", ret);
 		if (ret)
 			goto force_off;
 
@@ -1531,7 +1533,7 @@ int a6xx_gmu_stop(struct a6xx_gpu *a6xx_gpu)
 	 * Force the GMU off if we detected a hang, otherwise try to shut it
 	 * down gracefully
 	 */
-	dev_info(gmu->dev, "opd2515-gmu: stop hung=%d\n", gmu->hung);
+	dev_dbg(gmu->dev, "opd2515-gmu: stop hung=%d\n", gmu->hung);
 	if (gmu->hung)
 		a6xx_gmu_force_off(gmu);
 	else
