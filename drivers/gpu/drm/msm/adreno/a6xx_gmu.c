@@ -1382,10 +1382,10 @@ int a6xx_gmu_resume(struct a6xx_gpu *a6xx_gpu)
 		goto disable_irq;
 
 	ret = a6xx_hfi_start(gmu, status);
-	if (ret)
+	if (ret) {
 		dev_err(gmu->dev, "opd2515-gmu: hfi-start ret=%d\n", ret);
-	if (ret)
 		goto disable_irq;
+	}
 
 	/*
 	 * Turn on the GMU firmware fault interrupt after we know the boot
@@ -1445,10 +1445,10 @@ static void a6xx_gmu_shutdown(struct a6xx_gmu *gmu)
 		 adreno_gpu->base.needs_hw_init);
 	if (adreno_gpu->base.needs_hw_init) {
 		ret = a6xx_gmu_set_oob(&a6xx_gpu->gmu, GMU_OOB_GPU_SET);
-		if (ret)
+		if (ret) {
 			dev_err(gmu->dev, "opd2515-gmu: shutdown oob ret=%d\n", ret);
-		if (ret)
 			goto force_off;
+		}
 
 		a6xx_gmu_clear_oob(&a6xx_gpu->gmu, GMU_OOB_GPU_SET);
 	}
