@@ -23,7 +23,7 @@
 
 #include "rpmh-internal.h"
 
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+#ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
 struct task_struct *opd2515_icc_trace_task;
 #endif
 
@@ -443,11 +443,11 @@ int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
 		time_left = wait_for_completion_timeout(&compls[i], time_left);
 		OPD_COMMIT_LOG("RPMH WAIT RET %lu", time_left);
 		if (!time_left) {
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+#ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
 			if (READ_ONCE(opd2515_icc_trace_task) == current) {
 				/*
 				 * An outstanding TCS still owns the request.
-				 * Keep this one diagnostic batch until reboot.
+				 * Keep this initial vote batch until reboot.
 				 * The caller stops this probe on the error.
 				 */
 				OPD_COMMIT_LOG("RPMH TIMEOUT KEEP BATCH");

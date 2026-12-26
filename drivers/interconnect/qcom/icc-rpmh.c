@@ -129,6 +129,11 @@ int qcom_icc_aggregate(struct icc_node *node, u32 tag, u32 avg_bw,
 }
 EXPORT_SYMBOL_GPL(qcom_icc_aggregate);
 
+#ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
+/* Only the scoped boot probe task accesses this result. */
+static int opd2515_boot_vote_error;
+#endif
+
 /**
  * qcom_icc_set - set the constraints based on path
  * @src: source node for the path to set constraints on
@@ -136,11 +141,6 @@ EXPORT_SYMBOL_GPL(qcom_icc_aggregate);
  *
  * Return: 0 on success, or an error code otherwise
  */
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
-/* Only the scoped boot probe task accesses this result. */
-static int opd2515_boot_vote_error;
-#endif
-
 int qcom_icc_set(struct icc_node *src, struct icc_node *dst)
 {
 	struct qcom_icc_provider *qp;
@@ -158,7 +158,7 @@ int qcom_icc_set(struct icc_node *src, struct icc_node *dst)
 	qn = node->data;
 	OPD_ICC_NODE_LOG(qp->dev, qn, "ICC SET %s", qn->name);
 	ret = qcom_icc_bcm_voter_commit(qp->voter);
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+#ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
 	if (READ_ONCE(opd2515_icc_trace_task) == current) {
 		OPD_COMMIT_LOG("BOOT VOTE %s RET %d", qn->name, ret);
 		opd2515_boot_vote_error = ret;
@@ -316,7 +316,7 @@ static bool opd2515_skip_hlos_boot_reads(struct device *dev)
 	struct device_node *voter, *hlos;
 	bool skip;
 
-	if (!IS_ENABLED(CONFIG_OPD2515_VISUAL_ENTRY) ||
+	if (!IS_ENABLED(CONFIG_OPD2515_ICC_BOOT_QUIRKS) ||
 	    !of_machine_is_compatible("oppo,opd2515"))
 		return false;
 
@@ -338,7 +338,7 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 	struct qcom_icc_provider *qp;
 	struct icc_node *node;
 	size_t num_nodes, i, j;
-	bool skip_boot_reads;
+	bool gem_noc;
 	bool skip_hlos_boot_reads;
 	bool trace_cnoc_boot_votes;
 	bool trace_boot_votes __maybe_unused;
@@ -397,21 +397,20 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 	OPD_ICC_LOG("ICC VOTER OK");
 
 	/*
-	 * OPD2515 GEM NoC boot reads time out without reclaiming their
-	 * active TCS slots. Preserve the existing initial write path so
-	 * this diagnostic can check it with no reads queued here.
+	 * Track the initial GEM NoC and CNOC votes so the probe can stop
+	 * if a request still occupies an active TCS slot after a timeout.
 	 */
-	skip_boot_reads = IS_ENABLED(CONFIG_OPD2515_VISUAL_ENTRY) &&
-			  of_machine_is_compatible("oppo,opd2515") &&
-			  of_device_is_compatible(dev->of_node, "qcom,kaanapali-gem-noc");
+	gem_noc = IS_ENABLED(CONFIG_OPD2515_ICC_BOOT_QUIRKS) &&
+		  of_machine_is_compatible("oppo,opd2515") &&
+		  of_device_is_compatible(dev->of_node, "qcom,kaanapali-gem-noc");
 	/*
-	 * All diagnostic HLOS providers share three active TCS slots.
+	 * The OPD2515 HLOS providers share three active TCS slots.
 	 * Avoid probe-time reads on this voter while preserving normal votes.
 	 */
 	skip_hlos_boot_reads = opd2515_skip_hlos_boot_reads(dev);
 	trace_cnoc_boot_votes = skip_hlos_boot_reads &&
 				of_device_is_compatible(dev->of_node, "qcom,kaanapali-cnoc-main");
-	trace_boot_votes = skip_boot_reads || trace_cnoc_boot_votes;
+	trace_boot_votes = gem_noc || trace_cnoc_boot_votes;
 
 	for (i = 0; i < qp->num_bcms; i++) {
 		OPD_ICC_LOG("BCM INIT %u/%u %s", (unsigned int)(i + 1),
@@ -465,14 +464,14 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 
 		node->data = qn;
 		OPD_ICC_NODE_LOG(dev, qn, "NODE ADD %s", qn->name);
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+#ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
 		if (trace_boot_votes) {
 			opd2515_boot_vote_error = 0;
 			WRITE_ONCE(opd2515_icc_trace_task, current);
 		}
 #endif
 		icc_node_add(node, provider);
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
+#ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
 		if (trace_boot_votes) {
 			WRITE_ONCE(opd2515_icc_trace_task, NULL);
 			ret = opd2515_boot_vote_error;
@@ -539,9 +538,9 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 
 		/*
 		 * Alor and Kaanapali QoS tables differ in both offsets and
-		 * configuration. Bypass register writes for this diagnostic.
+		 * configuration. Keep the firmware settings on OPD2515.
 		 */
-		if (IS_ENABLED(CONFIG_OPD2515_VISUAL_ENTRY) &&
+		if (IS_ENABLED(CONFIG_OPD2515_ICC_BOOT_QUIRKS) &&
 		    of_machine_is_compatible("oppo,opd2515")) {
 			OPD_ICC_LOG("ICC QOS SKIP OPD2515 ALL %s", dev_name(dev));
 			goto skip_qos_config;

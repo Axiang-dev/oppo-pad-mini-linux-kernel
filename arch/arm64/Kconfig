@@ -2530,6 +2530,15 @@ config ARM64_BUILTIN_FDT
 
 	  If unsure, say N.
 
+config OPD2515_ICC_BOOT_QUIRKS
+	bool "OPD2515 interconnect boot workarounds"
+	depends on ARM64_BUILTIN_FDT && INTERCONNECT_QCOM_RPMH=y && QCOM_RPMH=y
+	help
+	  Preserve the OPD2515 firmware's QoS setup and avoid probe-time
+	  bandwidth reads on the shared HLOS voter. Track initial vote
+	  failures independently of the optional splash diagnostics.
+	  These workarounds apply only to the OPD2515 device tree.
+
 config OPD2515_VISUAL_ENTRY
 	bool "OPD2515 reserved splash RAM entry marker"
 	depends on ARM64_BUILTIN_FDT && ARM64_4K_PAGES
