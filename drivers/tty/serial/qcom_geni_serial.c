@@ -2079,6 +2079,7 @@ static int qcom_geni_serial_suspend(struct device *dev)
 	struct qcom_geni_serial_port *port = dev_get_drvdata(dev);
 	struct uart_port *uport = &port->uport;
 	struct qcom_geni_private_data *private_data = uport->private_data;
+	struct device_node *bt = NULL;
 	int ret;
 
 	/*
@@ -2090,7 +2091,22 @@ static int qcom_geni_serial_suspend(struct device *dev)
 		geni_icc_set_bw(&port->se);
 	}
 
+	/*
+	 * WCN7750 can assert a level IRQ after serial core sets suspended
+	 * but before shutdown masks the line. The ISR returns IRQ_NONE
+	 * in this window and the IRQ core can disable the line. Nest a
+	 * mask across the transition only. Shutdown retains its own mask
+	 * until startup, while the wake path gets its old depth back.
+	 */
+	if (!uart_console(uport) && of_machine_is_compatible("oppo,opd2515"))
+		bt = of_get_compatible_child(dev->of_node, "qcom,wcn7750-bt");
+	if (bt)
+		disable_irq(uport->irq);
 	ret = uart_suspend_port(private_data->drv, uport);
+	if (bt) {
+		enable_irq(uport->irq);
+		of_node_put(bt);
+	}
 	if (ret)
 		return ret;
 
