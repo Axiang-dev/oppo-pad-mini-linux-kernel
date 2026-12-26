@@ -18,3 +18,15 @@ for path in speaker-apm/audioreach.c speaker-apm/q6apm.c speaker-apm/topology.c 
     install -m 0644 -- "$upstream/${path##*/}" "$output/$path"
 done
 patch --batch --forward --fuzz=0 -p1 -d "$output" < "$here/speaker-feedback.patch"
+
+# Reconstruct only the ath12k sources used by the WCN7750 companion.
+# Do not pick up Kbuild output from an in-tree build.
+ath12k="$source_root/drivers/net/wireless/ath/ath12k"
+wifi="$output/wifi"
+mkdir -p -- "$wifi/wifi7"
+for file in "$ath12k"/{Makefile,*.[ch]}; do
+    [[ ${file##*/} == dp_stats.h ]] && continue
+    install -m 0644 -- "$file" "$wifi/"
+done
+install -m 0644 -- "$ath12k"/wifi7/{Makefile,*.[ch]} "$wifi/wifi7/"
+patch --batch --forward --fuzz=0 -p1 -d "$wifi" < "$here/wcn7750.patch"
