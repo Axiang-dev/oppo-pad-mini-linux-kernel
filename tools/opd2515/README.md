@@ -1,22 +1,16 @@
 # OPD2515 kernel
 
-ArmadaOS Rootfs Preview 1 uses kernel `7.4.0-rc1-opd2515-diag68` (build #184).
-The system build locks the source to [`970684e`](https://github.com/Axiang-dev/oppo-pad-mini-linux-kernel/tree/970684e50fa7b50a3f801163c8a18fb595e85c54).
-The board changes are based on Linux commit
-`6a876df4686788cd39128b62d7fcbff62f39278f`. The source tree preserves
-the upstream Linux history and layout. Supplementary module sources live
-in `drivers/staging/opd2515`.
-
-[ArmadaOS download and installation](https://github.com/Axiang-dev/oppo-pad-mini-linux/releases/tag/opd2515-rootfs-preview1) · [Published build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview1/armada/opd2515-build.lock.json) · [Kernel CI run](https://github.com/Axiang-dev/oppo-pad-mini-linux-kernel/actions/runs/49306986458)
+This branch builds the **#186 test kernel** with its own module directory,
+`7.4.0-rc1-opd2515-maint2`. The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
+pins the earlier #184 source at `a47efd786`. The two module directories are
+not interchangeable. Keep the matching system and kernel revisions together.
 
 ## Compile on Ubuntu
 
-Check out the pinned commit to reproduce the source used for the preview.
 Install the dependencies listed in the [GitHub Actions workflow](../../.github/workflows/opd2515-kernel.yml),
 then run the compile check with a separate output directory.
 
 ```sh
-git switch --detach 970684e50fa7b50a3f801163c8a18fb595e85c54
 bash tools/opd2515/build-ci.sh /path/to/opd2515-out
 ```
 
@@ -24,6 +18,12 @@ The script compiles the ARM64 kernel, in-tree modules, WCN7750 companion
 modules, and firmware-independent speaker and splash helpers. It builds the
 DTB from [verified-board.dts](verified-board.dts). The CI artifact contains
 `Image`, `molokai-oppo-ivy.dtb`, `kernel.config` and `SHA256SUMS`.
+
+The build stages WCN7750 and speaker sources from this Linux tree with
+[stage-external.sh](stage-external.sh). The two patches beside it are applied
+to a disposable source copy. Build through the script to include those files.
+The board's interconnect workarounds are independent of visual tracing. Keep
+both configuration flags enabled for the current boot comparison.
 
 ## Package and boot ArmadaOS
 

@@ -1,18 +1,14 @@
 OPPO Pad Mini OPD2515 kernel port
 =================================
 
-ArmadaOS Rootfs Preview 1 uses Linux 7.4.0-rc1-opd2515-diag68 (build #184)
-from commit 970684e50fa7b50a3f801163c8a18fb595e85c54. GitHub Actions
-compiled that commit. An ArmadaOS build based on the same source booted
-on one OPD2515 with working display, touch, Wi-Fi, speakers and USB
-peripherals.
+This branch contains the OPD2515 maintenance test kernel, build #186.
+Its USB controller source matches ArmadaOS Rootfs Preview 2. The new
+combination still needs hardware testing. Install the published image
+for everyday use and keep test modules with their matching kernel.
 
 * Download ArmadaOS and follow the installation guide:
-  https://github.com/Axiang-dev/oppo-pad-mini-linux/releases/tag/opd2515-rootfs-preview1
-* Compile the OPD2515 kernel and understand the build outputs:
-  https://github.com/Axiang-dev/oppo-pad-mini-linux-kernel/blob/main/tools/opd2515/README.md
-* See the build record for the pinned source:
-  https://github.com/Axiang-dev/oppo-pad-mini-linux-kernel/actions/runs/49306986458
+  https://github.com/Axiang-dev/oppo-pad-mini-linux/releases/tag/opd2515-rootfs-preview2
+* Build instructions for this branch: tools/opd2515/README.md
 
 The upstream Linux README follows.
 
