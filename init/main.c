@@ -28,6 +28,7 @@
 #include <linux/init.h>
 #include <linux/opd2515_persist_log.h>
 #ifdef CONFIG_OPD2515_VISUAL_ENTRY
+extern void __init opd2515_visual_initcall(int level, unsigned int index, initcall_t call);
 extern void __init opd2515_visual_mark(unsigned int stage);
 extern void __init opd2515_visual_mark_plain(unsigned int stage);
 extern void __init opd2515_visual_text(const char *tag, const char *detail);
@@ -1537,17 +1538,10 @@ static void __init do_initcall_level(int level, char *command_line)
 	for (fn = initcall_levels[level]; fn < initcall_levels[level+1];
 	     fn++, initcall_index++) {
 		initcall_t call = initcall_from_entry(fn);
-		char symbol[96];
-		char tag[32];
 		int result;
 
-		sprint_symbol_no_offset(symbol, (unsigned long)call);
-		if (!symbol[0])
-			strscpy(symbol, "<unknown>", sizeof(symbol));
 #ifdef CONFIG_OPD2515_VISUAL_ENTRY
-		snprintf(tag, sizeof(tag), "CALL L%u #%u", level,
-			 initcall_index);
-		opd2515_visual_text(tag, symbol);
+		opd2515_visual_initcall(level, initcall_index, call);
 #endif
 #ifdef CONFIG_OPD2515_PERSISTENT_LOG
 		opd2515_persist_initcall_start(level, initcall_index, call);
@@ -1559,8 +1553,6 @@ static void __init do_initcall_level(int level, char *command_line)
 	}
 #ifdef CONFIG_OPD2515_VISUAL_ENTRY
 	opd2515_visual_mark_plain(50 + level * 2);
-#endif
-#ifdef CONFIG_OPD2515_VISUAL_ENTRY
 	opd2515_visual_text("LEVEL DONE", initcall_level_names[level]);
 #endif
 #ifdef CONFIG_OPD2515_PERSISTENT_LOG

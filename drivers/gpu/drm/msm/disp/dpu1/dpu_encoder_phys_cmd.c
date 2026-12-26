@@ -139,57 +139,6 @@ static void dpu_encoder_phys_cmd_ctl_start_irq(void *arg)
 	DPU_ATRACE_END("ctl_start_irq");
 }
 
-
-/* ==== EXP-093: working-period vs failure-period register capture ====
- * Diagnostic only. Reads CTL and INTF block registers through the already
- * mapped blk_reg_map; no write, no control-flow change.
- */
-static void dpu_enc93_read(const char *tag, const char *name,
-			   struct dpu_hw_blk_reg_map *map, u32 off)
-{
-	if (!map)
-		return;
-	pr_info("EXP093 %s %-34s = 0x%08x\n", tag, name, DPU_REG_READ(map, off));
-}
-
-void dpu_enc93_dump(struct dpu_encoder_phys *phys_enc, const char *tag)
-{
-	struct dpu_hw_ctl *ctl;
-	struct dpu_hw_intf *intf;
-
-	if (!phys_enc)
-		return;
-	ctl = phys_enc->hw_ctl;
-	intf = phys_enc->hw_intf;
-
-	pr_info("EXP093 ---- %s ----\n", tag);
-	if (ctl) {
-		dpu_enc93_read(tag, "CTL_START",              &ctl->hw, 0x01c);
-		dpu_enc93_read(tag, "CTL_FLUSH",              &ctl->hw, 0x018);
-		dpu_enc93_read(tag, "CTL_TOP",                &ctl->hw, 0x014);
-		dpu_enc93_read(tag, "CTL_SCHEDULER_STATUS",   &ctl->hw, 0x064);
-		dpu_enc93_read(tag, "CTL_INTF_ACTIVE",        &ctl->hw, 0x0f4);
-		dpu_enc93_read(tag, "CTL_DSC_ACTIVE",         &ctl->hw, 0x0e8);
-		dpu_enc93_read(tag, "CTL_PIPE_ACTIVE",        &ctl->hw, 0x12c);
-		dpu_enc93_read(tag, "CTL_LAYER_ACTIVE",       &ctl->hw, 0x130);
-		dpu_enc93_read(tag, "CTL_INTF_MASTER",        &ctl->hw, 0x134);
-		dpu_enc93_read(tag, "CTL_FETCH_PIPE_ACTIVE",  &ctl->hw, 0x0fc);
-	}
-	if (intf) {
-		dpu_enc93_read(tag, "INTF_CONFIG",            &intf->hw, 0x004);
-		dpu_enc93_read(tag, "INTF_CONFIG2",           &intf->hw, 0x060);
-		dpu_enc93_read(tag, "INTF_FRAME_COUNT",       &intf->hw, 0x0ac);
-		dpu_enc93_read(tag, "INTF_LINE_COUNT",        &intf->hw, 0x0b0);
-		dpu_enc93_read(tag, "INTF_STATUS",            &intf->hw, 0x26c);
-		dpu_enc93_read(tag, "TEAR_CHECK_EN",          &intf->hw, 0x284);
-		dpu_enc93_read(tag, "TEAR_SYNC_CONFIG_VSYNC", &intf->hw, 0x288);
-		dpu_enc93_read(tag, "TEAR_INT_COUNT_VAL",     &intf->hw, 0x298);
-		dpu_enc93_read(tag, "TEAR_OUT_LINE_COUNT",    &intf->hw, 0x2ac);
-		dpu_enc93_read(tag, "TEAR_LINE_COUNT",        &intf->hw, 0x2b0);
-	}
-	pr_info("EXP093 ---- %s end ----\n", tag);
-}
-
 static atomic_t dpu_encoder_phys_cmd_wr_ptr_probe_count = ATOMIC_INIT(0);
 static bool dpu_encoder_phys_cmd_wr_ptr_probe_registered;
 

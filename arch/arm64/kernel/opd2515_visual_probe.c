@@ -34,6 +34,7 @@
 #define OPD_LOG_BAND_Y 320U
 #define OPD_LOG_BAND_HEIGHT (OPD_LOG_VISIBLE * OPD_LOG_LINE_HEIGHT)
 void __init opd2515_visual_entry_probe(phys_addr_t boot_fdt);
+void __init opd2515_visual_initcall(int level, unsigned int index, initcall_t call);
 void __init opd2515_visual_mark(unsigned int stage);
 void __init opd2515_visual_mark_plain(unsigned int stage);
 void __init opd2515_visual_text(const char *tag, const char *detail);
@@ -254,6 +255,18 @@ static void __ref visual_blit_canvas(u32 *canvas, phys_addr_t frame,
 			address += length;
 		}
 	}
+}
+
+void __init opd2515_visual_initcall(int level, unsigned int index, initcall_t call)
+{
+	char symbol[96], tag[32];
+
+	if (!opd_visual_output || !opd_visual_allowed)
+		return;
+
+	scnprintf(symbol, sizeof(symbol), "%ps", (void *)call);
+	scnprintf(tag, sizeof(tag), "CALL L%d #%u", level, index);
+	opd2515_visual_text(tag, symbol);
 }
 
 void __init opd2515_visual_text(const char *tag, const char *detail)
