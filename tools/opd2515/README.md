@@ -27,6 +27,14 @@ in armada-powerd. The companion initramfs starts calibrated touch based on
 device and internal display readiness. Test the matching module set and
 system files together. The board blob and operating points are unchanged.
 
+Candidate #196 uses `7.4.0-rc1-opd2515-maint12`. The #195 component
+list showed both DSI and GPU bound. This candidate restores the common
+component code and removes the diagnostic command-mode interrupt hooks.
+The remaining tear-check line settings and DSC exceptions are limited to
+OPD2515. The board check verifies the enabled GPU and both directions of
+the DPU–DSI–panel graph. Test cold boot, visible output and repeated wake
+on hardware before drawing conclusions about intermittent corruption.
+
 The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
 pins the earlier #184 source at `a47efd786`. These module directories are
 not interchangeable. Keep the matching system and kernel revisions together.
