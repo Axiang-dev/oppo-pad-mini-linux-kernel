@@ -21,6 +21,12 @@ is no change to current, thermal or storage link speed limits. Check the
 embedded board blob after an incremental build and retain the #193 fallback.
 Keep the EFI radio handoff blob unchanged.
 
+Candidate #195 uses `7.4.0-rc1-opd2515-maint11`. The config check covers
+the governors used by Armada and thermal support. CPU and GPU policy stays
+in armada-powerd. The companion initramfs starts calibrated touch based on
+device and internal display readiness. Test the matching module set and
+system files together. The board blob and operating points are unchanged.
+
 The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
 pins the earlier #184 source at `a47efd786`. These module directories are
 not interchangeable. Keep the matching system and kernel revisions together.
