@@ -11,7 +11,7 @@
 #include <linux/list.h>
 #include <linux/lockdep.h>
 #include <linux/module.h>
-#include <linux/opd2515_icc_trace.h>
+#include <linux/opd2515_icc_boot.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
@@ -24,7 +24,7 @@
 #include "rpmh-internal.h"
 
 #ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
-struct task_struct *opd2515_icc_trace_task;
+struct task_struct *opd2515_icc_boot_task;
 #endif
 
 #define RPMH_TIMEOUT_MS			msecs_to_jiffies(10000)
@@ -399,7 +399,6 @@ int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
 	if (!count)
 		return -EINVAL;
 
-	OPD_COMMIT_LOG("RPMH BATCH STATE %u COUNT %d", (unsigned int)state, count);
 	ptr = kzalloc(sizeof(*req) +
 		      count * (sizeof(req->rpm_msgs[0]) + sizeof(*compls)),
 		      GFP_ATOMIC);
@@ -427,9 +426,7 @@ int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
 
 		init_completion(compl);
 		rpm_msgs[i].completion = compl;
-		OPD_COMMIT_LOG("RPMH SEND %d/%d", i, count);
 		ret = rpmh_rsc_send_data(ctrlr_to_drv(ctrlr), &rpm_msgs[i].msg);
-		OPD_COMMIT_LOG("RPMH SEND RET %d", ret);
 		if (ret) {
 			pr_err("Error(%d) sending RPMH message addr=%#x\n",
 			       ret, rpm_msgs[i].msg.cmds[0].addr);
@@ -439,18 +436,15 @@ int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
 
 	time_left = RPMH_TIMEOUT_MS;
 	while (i--) {
-		OPD_COMMIT_LOG("RPMH WAIT %d", i);
 		time_left = wait_for_completion_timeout(&compls[i], time_left);
-		OPD_COMMIT_LOG("RPMH WAIT RET %lu", time_left);
 		if (!time_left) {
 #ifdef CONFIG_OPD2515_ICC_BOOT_QUIRKS
-			if (READ_ONCE(opd2515_icc_trace_task) == current) {
+			if (READ_ONCE(opd2515_icc_boot_task) == current) {
 				/*
 				 * An outstanding TCS still owns the request.
 				 * Keep this initial vote batch until reboot.
 				 * The caller stops this probe on the error.
 				 */
-				OPD_COMMIT_LOG("RPMH TIMEOUT KEEP BATCH");
 				return -ETIMEDOUT;
 			}
 #endif
