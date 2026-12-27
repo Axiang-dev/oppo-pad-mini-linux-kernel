@@ -51,6 +51,7 @@ for module in \
     drivers/net/usb/rndis_host.ko \
     drivers/net/usb/cdc_ether.ko \
     fs/erofs/erofs.ko \
+    fs/smb/client/cifs.ko \
     fs/exfat/exfat.ko \
     drivers/net/wireguard/wireguard.ko \
     net/netfilter/nf_tables.ko \

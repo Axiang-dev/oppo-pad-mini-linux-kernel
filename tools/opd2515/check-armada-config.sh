@@ -60,4 +60,9 @@ require_options m IIO_CONFIGFS IIO_SW_TRIGGER IIO_HRTIMER_TRIGGER
 require_options m USB_NET_RNDIS_HOST USB_NET_CDCETHER
 require_options m EROFS_FS
 require_options y EROFS_FS_BACKED_BY_FILE EROFS_FS_ZIP EROFS_FS_ZIP_LZMA UNICODE
+require_options m CIFS
+if ! grep -Fxq '# CONFIG_CIFS_ALLOW_INSECURE_LEGACY is not set' "$config"; then
+    echo "OPD2515 excludes legacy SMB dialects" >&2
+    failed=1
+fi
 exit "$failed"
