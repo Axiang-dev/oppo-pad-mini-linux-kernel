@@ -34,6 +34,11 @@ printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
     fs/exfat/exfat.ko \
     drivers/net/wireguard/wireguard.ko \
+    net/netfilter/nf_tables.ko \
+    net/netfilter/nft_ct.ko \
+    net/netfilter/nft_fib_inet.ko \
+    net/netfilter/nft_masq.ko \
+    net/netfilter/nft_redir.ko \
     fs/ntfs3/ntfs3.ko \
     fs/binfmt_misc.ko \
     drivers/input/misc/uinput.ko \
