@@ -38,4 +38,7 @@ fi
 # Match the bootc psi=1 argument on the forced tablet command line.
 require_options y PSI PSI_DEFAULT_DISABLED LRU_GEN LRU_GEN_ENABLED
 require_options y TRANSPARENT_HUGEPAGE_MADVISE CMDLINE_FORCE
+# Armada powerd uses per-game clamps; sched_ext needs kernel BTF.
+require_options y UCLAMP_TASK UCLAMP_TASK_GROUP SCHED_CLASS_EXT DEBUG_INFO_BTF
+require_options y BPF_SYSCALL BPF_JIT DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT
 exit "$failed"

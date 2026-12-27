@@ -16,9 +16,7 @@ cp "$source_root/arch/arm64/configs/opd2515_defconfig" "$config"
 "$source_root/scripts/config" --file "$config" \
     --set-str EXTRA_FIRMWARE "" \
     --set-str EXTRA_FIRMWARE_DIR "" \
-    --set-str INITRAMFS_SOURCE "" \
-    --disable DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT \
-    --enable DEBUG_INFO_NONE
+    --set-str INITRAMFS_SOURCE ""
 
 # The runtime board tree represents the overlay stack used for the #184 test.
 dtc -q -I dts -O dtb -o "$output_root/$dtb" \

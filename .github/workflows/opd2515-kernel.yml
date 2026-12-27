@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             bc bison build-essential cpio device-tree-compiler flex \
-            gcc-aarch64-linux-gnu libelf-dev libssl-dev
+            gcc-aarch64-linux-gnu libelf-dev libssl-dev pahole
       - name: Build OPD2515 kernel and modules
         run: bash tools/opd2515/build-ci.sh "$RUNNER_TEMP/opd2515-build"
       - name: Save compile-test artifacts
