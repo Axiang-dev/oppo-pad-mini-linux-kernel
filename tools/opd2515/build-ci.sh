@@ -30,6 +30,9 @@ make_args=(make -C "$source_root" "O=$output_root")
 for option in BLK_DEV_LOOP SQUASHFS SQUASHFS_ZSTD OVERLAY_FS; do
     grep -Fxq "CONFIG_$option=y" "$config" || { echo "Missing CONFIG_$option=y" >&2; exit 1; }
 done
+grep -Fxq CONFIG_BINFMT_MISC=m "$config"
+grep -Fxq CONFIG_NTSYNC=y "$config"
+grep -Fxq CONFIG_PROC_CHILDREN=y "$config"
 grep -Fxq CONFIG_OPD2515_ICC_BOOT_QUIRKS=y "$config"
 grep -Fxq '# CONFIG_OPD2515_VISUAL_ENTRY is not set' "$config"
 "${make_args[@]}" -o "$dtb" -j"$jobs" Image modules
