@@ -31,4 +31,11 @@ require_options y TRACING EVENT_TRACING
 # Removable game storage and UTF-8 filenames.
 require_options y NLS_UTF8
 require_options m EXFAT_FS NTFS3_FS
+if ! grep -Eq '^CONFIG_CMDLINE="([^"]* )?psi=1( [^"]*)?"$' "$config"; then
+    echo "Armada requires psi=1 in the built-in command line" >&2
+    failed=1
+fi
+# Match the bootc psi=1 argument on the forced tablet command line.
+require_options y PSI PSI_DEFAULT_DISABLED LRU_GEN LRU_GEN_ENABLED
+require_options y TRANSPARENT_HUGEPAGE_MADVISE CMDLINE_FORCE
 exit "$failed"
