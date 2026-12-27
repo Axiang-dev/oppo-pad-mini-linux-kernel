@@ -22,7 +22,13 @@ bash tools/opd2515/build-ci.sh /path/to/opd2515-out
 The script compiles the ARM64 kernel, in-tree modules, WCN7750 companion
 modules, and firmware-independent speaker and splash helpers. It builds the
 DTB from [verified-board.dts](verified-board.dts). The CI artifact contains
-`Image`, `molokai-oppo-ivy.dtb`, `kernel.config` and `SHA256SUMS`.
+`Image`, `molokai-oppo-ivy.dtb`, `kernel.config`, `kernel-modules.tar.xz`
+and `SHA256SUMS`. The module archive contains the stripped in-tree modules
+and depmod indexes under `lib/modules/<release>`. The boot builder still
+supplies device overrides and the embedded initramfs. Check the exact
+kernel release before pairing any module tree with a boot image.
+The earlier #191 [compile run](https://github.com/Axiang-dev/oppo-pad-mini-linux-kernel/actions/runs/52059499326)
+predates module archiving and produced a release with a trailing plus.
 
 The build stages WCN7750 and speaker sources from this Linux tree with
 [stage-external.sh](stage-external.sh). It applies [the Armada series](armada-ath12k/README)

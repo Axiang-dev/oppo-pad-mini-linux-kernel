@@ -82,11 +82,24 @@ done
 
 artifacts="$output_root/artifacts"
 mkdir -p "$artifacts"
+# Keep the exact in-tree modules from this job, without the runner's build link.
+stage=$(mktemp -d "$output_root/modules-stage.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+"${make_args[@]}" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install
+tree="$stage/lib/modules/$release"
+test -s "$tree/modules.dep.bin"
+test -s "$tree/modules.alias.bin"
+test "$(find "$tree/kernel" -type f -name '*.ko' -printf . | wc -c)" -eq "${#built_modules[@]}"
+[[ "$(modinfo -F vermagic "$tree/kernel/fs/exfat/exfat.ko")" == "$release "* ]]
+tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
+    --mode='u=rwX,go=rX' --exclude="lib/modules/$release/build" \
+    -cf - "lib/modules/$release" | xz -T2 -3 > "$artifacts/kernel-modules.tar.xz"
+
 filename=$(basename "$dtb")
 install -m 0644 "$output_root/arch/arm64/boot/Image" "$artifacts/Image"
 install -m 0644 "$output_root/$dtb" "$artifacts/$filename"
 install -m 0644 "$config" "$artifacts/kernel.config"
 (
     cd "$artifacts"
-    sha256sum Image "$filename" kernel.config > SHA256SUMS
+    sha256sum Image "$filename" kernel.config kernel-modules.tar.xz > SHA256SUMS
 )
