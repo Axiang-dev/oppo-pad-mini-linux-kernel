@@ -41,4 +41,8 @@ require_options y TRANSPARENT_HUGEPAGE_MADVISE CMDLINE_FORCE
 # Armada powerd uses per-game clamps; sched_ext needs kernel BTF.
 require_options y UCLAMP_TASK UCLAMP_TASK_GROUP SCHED_CLASS_EXT DEBUG_INFO_BTF
 require_options y BPF_SYSCALL BPF_JIT DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT
+# Support IPv4 and IPv6 policy routing without installing any device rules.
+require_options y IP_ADVANCED_ROUTER IP_MULTIPLE_TABLES IPV6_MULTIPLE_TABLES FIB_RULES
+require_options y TUN
+require_options m WIREGUARD
 exit "$failed"

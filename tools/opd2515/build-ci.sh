@@ -33,6 +33,7 @@ mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
     fs/exfat/exfat.ko \
+    drivers/net/wireguard/wireguard.ko \
     fs/ntfs3/ntfs3.ko \
     fs/binfmt_misc.ko \
     drivers/input/misc/uinput.ko \
