@@ -56,4 +56,5 @@ require_options m NETFILTER_XT_MATCH_MARK NETFILTER_XT_TARGET_MARK NETFILTER_XT_
 # BlueZ opens RFCOMM sockets for OBEX and message profiles.
 require_options m BT_RFCOMM
 require_options m SND_SEQUENCER SND_SEQ_DEVICE SND_SEQ_MIDI SND_SEQ_MIDI_EVENT
+require_options m IIO_CONFIGFS IIO_SW_TRIGGER IIO_HRTIMER_TRIGGER
 exit "$failed"

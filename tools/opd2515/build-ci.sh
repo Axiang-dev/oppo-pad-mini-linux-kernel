@@ -45,6 +45,9 @@ for module in \
     sound/core/snd-seq-device.ko \
     sound/core/seq/snd-seq-midi.ko \
     sound/core/seq/snd-seq-midi-event.ko \
+    drivers/iio/industrialio-configfs.ko \
+    drivers/iio/industrialio-sw-trigger.ko \
+    drivers/iio/trigger/iio-trig-hrtimer.ko \
     fs/exfat/exfat.ko \
     drivers/net/wireguard/wireguard.ko \
     net/netfilter/nf_tables.ko \
