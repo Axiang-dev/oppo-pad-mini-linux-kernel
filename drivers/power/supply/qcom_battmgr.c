@@ -36,6 +36,10 @@ enum qcom_battmgr_variant {
 #define NOTIF_BAT_PROPERTY		0x30
 #define NOTIF_USB_PROPERTY		0x32
 #define NOTIF_WLS_PROPERTY		0x34
+#define OPD2515_NOTIF_OTG_ENABLE	0x50
+#define OPD2515_NOTIF_OTG_DISABLE	0x51
+#define OPD2515_NOTIF_CID_DETECT	0x53
+#define OPD2515_NOTIF_APSD_DONE		0x58
 #define NOTIF_BAT_STATUS		0x80
 #define NOTIF_BAT_INFO			0x81
 #define NOTIF_BAT_CHARGING_STATE	0x83
@@ -1204,6 +1208,21 @@ static void qcom_battmgr_notification(struct qcom_battmgr *battmgr,
 
 	notification = le32_to_cpu(msg->notification);
 	notification &= 0xff;
+	if (battmgr->variant == QCOM_BATTMGR_OPD2515) {
+		/* OPPO multiplexes connector events onto the battery channel.
+		 * UCSI alone handles OTG power and connector identification.
+		 */
+		switch (notification) {
+		case OPD2515_NOTIF_CID_DETECT:
+			return;
+		case OPD2515_NOTIF_OTG_ENABLE:
+		case OPD2515_NOTIF_OTG_DISABLE:
+		case OPD2515_NOTIF_APSD_DONE:
+			power_supply_changed(battmgr->usb_psy);
+			return;
+		}
+	}
+
 	switch (notification) {
 	case NOTIF_BAT_INFO:
 		battmgr->info.valid = false;
