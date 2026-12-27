@@ -6,7 +6,7 @@ source_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 output_root=$(realpath -m -- "${1:?Pass an out-of-tree build directory}")
 export ARCH=arm64
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
-export KBUILD_BUILD_VERSION=191
+export KBUILD_BUILD_VERSION=192
 # Match archive builds even when CI checks out a non-tagged Git commit.
 export LOCALVERSION=
 jobs=${JOBS:-$(nproc)}
@@ -57,6 +57,7 @@ for module in \
     drivers/hid/hid-playstation.ko \
     drivers/hid/hid-sony.ko \
     drivers/hid/hid-steam.ko \
+    net/bluetooth/rfcomm/rfcomm.ko \
     drivers/bluetooth/btbcm.ko \
     drivers/bluetooth/btqca.ko \
     drivers/bluetooth/hci_uart.ko \
