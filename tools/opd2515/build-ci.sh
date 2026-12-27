@@ -7,6 +7,8 @@ output_root=$(realpath -m -- "${1:?Pass an out-of-tree build directory}")
 export ARCH=arm64
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 export KBUILD_BUILD_VERSION=191
+# Match archive builds even when CI checks out a non-tagged Git commit.
+export LOCALVERSION=
 jobs=${JOBS:-$(nproc)}
 dtb=arch/arm64/boot/dts/qcom/molokai-oppo-ivy.dtb
 
@@ -29,6 +31,13 @@ make_args=(make -C "$source_root" "O=$output_root")
 grep -Fxq CONFIG_OPD2515_ICC_BOOT_QUIRKS=y "$config"
 grep -Fxq '# CONFIG_OPD2515_VISUAL_ENTRY is not set' "$config"
 "${make_args[@]}" -o "$dtb" -j"$jobs" Image modules
+base_version=$("${make_args[@]}" -s --no-print-directory kernelversion)
+suffix=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' "$config")
+release=$(<"$output_root/include/config/kernel.release")
+if [[ -z "$suffix" || "$release" != "$base_version$suffix" ]]; then
+    echo "Expected kernel release $base_version$suffix, got $release" >&2
+    exit 1
+fi
 mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
