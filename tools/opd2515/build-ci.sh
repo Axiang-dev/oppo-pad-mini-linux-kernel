@@ -50,6 +50,7 @@ for module in \
     drivers/iio/trigger/iio-trig-hrtimer.ko \
     drivers/net/usb/rndis_host.ko \
     drivers/net/usb/cdc_ether.ko \
+    fs/erofs/erofs.ko \
     fs/exfat/exfat.ko \
     drivers/net/wireguard/wireguard.ko \
     net/netfilter/nf_tables.ko \
