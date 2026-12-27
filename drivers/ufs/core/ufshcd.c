@@ -5617,6 +5617,7 @@ static void ufshcd_lu_init(struct ufs_hba *hba, struct scsi_device *sdev)
 		}
 	}
 
+
 	kfree(desc_buf);
 set_qdepth:
 	/*

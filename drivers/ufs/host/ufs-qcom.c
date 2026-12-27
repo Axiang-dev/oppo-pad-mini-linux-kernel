@@ -542,6 +542,7 @@ static int ufs_qcom_power_up_sequence(struct ufs_hba *hba)
 	if (phy->power_count)
 		phy_power_off(phy);
 
+
 	/* phy initialization - calibrate the phy */
 	ret = phy_init(phy);
 	if (ret) {
@@ -808,6 +809,7 @@ static int ufs_qcom_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
 
 	if (!ufs_qcom_is_link_active(hba))
 		ufs_qcom_disable_lane_clks(host);
+
 
 	/* reset the connected UFS device during power down */
 	if (ufs_qcom_is_link_off(hba) && host->device_reset) {
@@ -1601,7 +1603,6 @@ static int ufs_qcom_icc_init(struct ufs_qcom_host *host)
 static int ufs_qcom_init(struct ufs_hba *hba)
 {
 	int err;
-	int setup_ret;
 	struct device *dev = hba->dev;
 	struct ufs_qcom_host *host;
 	struct ufs_clk_info *clki;
@@ -1645,7 +1646,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 		goto out_variant_clear;
 
 	host->device_reset = devm_gpiod_get_optional(dev, "reset",
-					     GPIOD_OUT_HIGH);
+						     GPIOD_OUT_HIGH);
 	if (IS_ERR(host->device_reset)) {
 		err = dev_err_probe(dev, PTR_ERR(host->device_reset),
 				    "Failed to acquire device reset gpio\n");
@@ -1677,7 +1678,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	if (err)
 		goto out_variant_clear;
 
-	setup_ret = ufs_qcom_setup_clocks(hba, true, POST_CHANGE);
+	ufs_qcom_setup_clocks(hba, true, POST_CHANGE);
 
 	ufs_qcom_get_default_testbus_cfg(host);
 	err = ufs_qcom_testbus_config(host);
@@ -1978,6 +1979,7 @@ static int ufs_qcom_clk_scale_notify(struct ufs_hba *hba, bool scale_up,
 			err = ufs_qcom_clk_scale_up_post_change(hba);
 		else
 			err = ufs_qcom_clk_scale_down_post_change(hba, target_freq);
+
 
 		if (err) {
 			ufshcd_uic_hibern8_exit(hba);

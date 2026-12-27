@@ -38,6 +38,7 @@
 #include <linux/workqueue.h>
 #include <linux/task_work.h>
 #include <linux/llist.h>
+
 DEFINE_STATIC_KEY_FALSE(cpusets_pre_enable_key);
 DEFINE_STATIC_KEY_FALSE(cpusets_enabled_key);
 
@@ -1316,6 +1317,7 @@ static void partition_xcpus_add(int new_prs, struct cpuset *parent,
 	lockdep_assert_held(&callback_lock);
 	if (!parent)
 		parent = &top_cpuset;
+
 
 	if (parent == &top_cpuset)
 		cpumask_or(subpartitions_cpus, subpartitions_cpus, xcpus);
@@ -3669,6 +3671,7 @@ static struct cftype dfl_files[] = {
 
 	{ }	/* terminate */
 };
+
 
 /**
  * cpuset_css_alloc - Allocate a cpuset css

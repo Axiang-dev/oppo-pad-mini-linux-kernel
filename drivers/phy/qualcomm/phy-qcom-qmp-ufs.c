@@ -2166,6 +2166,7 @@ static const struct phy_ops qcom_qmp_ufs_phy_ops = {
 	.owner		= THIS_MODULE,
 };
 
+
 static int qmp_ufs_clk_init(struct qmp_ufs *qmp)
 {
 	struct device *dev = qmp->dev;
