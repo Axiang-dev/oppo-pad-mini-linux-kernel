@@ -12,3 +12,8 @@ check_range() {
 }
 check_range firmware-hold@8aa00000 '0 8aa00000 0 eb9a000'
 check_range gpu-microcode@9959a000 '0 9959a000 0 2000'
+# This board has one HCI window, no separately verified MCQ resource.
+# Revisit the legacy queue policy if that hardware description changes.
+ufs=/soc@0/ufs@1d84000
+[[ "$(fdtget -tx "$board" "$ufs" reg)" == '0 1d84000 0 3000' ]]
+[[ -z "$(fdtget -d '' -ts "$board" "$ufs" reg-names)" ]]

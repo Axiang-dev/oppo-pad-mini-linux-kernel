@@ -644,7 +644,7 @@ CONFIG_ARM64_BUILTIN_FDT_NAME="qcom/molokai-oppo-ivy.dtb"
 # Boot options
 #
 # CONFIG_ARM64_ACPI_PARKING_PROTOCOL is not set
-CONFIG_CMDLINE="rdinit=/init console=ttyGS0 loglevel=4 clk_ignore_unused pd_ignore_unused panic=0 selinux=0 psi=1"
+CONFIG_CMDLINE="rdinit=/init console=ttyGS0 loglevel=4 clk_ignore_unused pd_ignore_unused panic=0 selinux=0 psi=1 ufshcd_core.use_mcq_mode=0"
 # CONFIG_CMDLINE_FROM_BOOTLOADER is not set
 CONFIG_CMDLINE_FORCE=y
 CONFIG_EFI_STUB=y
