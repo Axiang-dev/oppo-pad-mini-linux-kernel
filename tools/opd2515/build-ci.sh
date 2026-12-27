@@ -26,37 +26,22 @@ dtc -q -I dts -O dtb -o "$output_root/$dtb" \
 
 make_args=(make -C "$source_root" "O=$output_root")
 "${make_args[@]}" olddefconfig
-# armada-guestos mounts two zstd-compressed SquashFS images under OverlayFS.
-for option in BLK_DEV_LOOP SQUASHFS SQUASHFS_ZSTD OVERLAY_FS; do
-    grep -Fxq "CONFIG_$option=y" "$config" || { echo "Missing CONFIG_$option=y" >&2; exit 1; }
-done
-grep -Fxq CONFIG_BINFMT_MISC=m "$config"
-grep -Fxq CONFIG_NTSYNC=y "$config"
-grep -Fxq CONFIG_PROC_CHILDREN=y "$config"
-grep -Fxq CONFIG_HIDRAW=y "$config"
-grep -Fxq CONFIG_INPUT_JOYDEV=m "$config"
-grep -Fxq CONFIG_HID_MICROSOFT=y "$config"
-grep -Fxq CONFIG_HID_NINTENDO=m "$config"
-grep -Fxq CONFIG_HID_SONY=m "$config"
-grep -Fxq CONFIG_HID_STEAM=m "$config"
-grep -Fxq CONFIG_JOYSTICK_XPAD_FF=y "$config"
-grep -Fxq CONFIG_JOYSTICK_XPAD_LEDS=y "$config"
-grep -Fxq CONFIG_PLAYSTATION_FF=y "$config"
-grep -Fxq CONFIG_SONY_FF=y "$config"
-grep -Fxq CONFIG_NINTENDO_FF=y "$config"
-grep -Fxq CONFIG_STEAM_FF=y "$config"
-grep -Fxq CONFIG_INPUT_UINPUT=m "$config"
-grep -Fxq CONFIG_HID_PLAYSTATION=m "$config"
-grep -Fxq CONFIG_JOYSTICK_XPAD=m "$config"
-grep -Fxq CONFIG_FW_LOADER_COMPRESS=y "$config"
-grep -Fxq CONFIG_FW_LOADER_COMPRESS_XZ=y "$config"
-grep -Fxq CONFIG_FW_LOADER_COMPRESS_ZSTD=y "$config"
+# Check the resolved config. The initramfs still packages uinput.ko for touch.
+"$source_root/tools/opd2515/check-armada-config.sh" "$config"
 grep -Fxq CONFIG_OPD2515_ICC_BOOT_QUIRKS=y "$config"
 grep -Fxq '# CONFIG_OPD2515_VISUAL_ENTRY is not set' "$config"
 "${make_args[@]}" -o "$dtb" -j"$jobs" Image modules
 mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
+    fs/binfmt_misc.ko \
+    drivers/input/misc/uinput.ko \
+    drivers/input/joydev.ko \
+    drivers/input/joystick/xpad.ko \
+    drivers/hid/hid-nintendo.ko \
+    drivers/hid/hid-playstation.ko \
+    drivers/hid/hid-sony.ko \
+    drivers/hid/hid-steam.ko \
     drivers/bluetooth/btbcm.ko \
     drivers/bluetooth/btqca.ko \
     drivers/bluetooth/hci_uart.ko \

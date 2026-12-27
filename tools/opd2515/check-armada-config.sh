@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Check the effective Kconfig result, including dependencies.
+set -euo pipefail
+config=${1:?Pass the resolved kernel .config}
+[[ -s "$config" ]] || { echo "Missing config: $config" >&2; exit 1; }
+failed=0
+require_options() {
+    local mode=$1 name
+    shift
+    for name in "$@"; do
+        if ! grep -Fxq "CONFIG_$name=$mode" "$config"; then
+            printf 'Armada requires CONFIG_%s=%s\n' "$name" "$mode" >&2
+            failed=1
+        fi
+    done
+}
+# GuestOS mounts ArchLinux.sqsh and ArmadaMesa.sqsh then layers them.
+require_options y BLK_DEV_LOOP SQUASHFS SQUASHFS_ZSTD OVERLAY_FS
+require_options y NTSYNC PROC_CHILDREN
+require_options m BINFMT_MISC
+require_options y FW_LOADER_COMPRESS FW_LOADER_COMPRESS_XZ FW_LOADER_COMPRESS_ZSTD
+# No onboard gamepad. Keep uinput modular for the tablet touch service.
+require_options y HIDRAW UHID HID_MICROSOFT JOYSTICK_XPAD_FF JOYSTICK_XPAD_LEDS \
+    PLAYSTATION_FF SONY_FF NINTENDO_FF STEAM_FF
+require_options m INPUT_UINPUT INPUT_JOYDEV JOYSTICK_XPAD HID_PLAYSTATION \
+    HID_NINTENDO HID_SONY HID_STEAM
+exit "$failed"
