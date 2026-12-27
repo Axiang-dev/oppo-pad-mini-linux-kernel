@@ -62,7 +62,7 @@ predates module archiving and produced a release with a trailing plus.
 The build stages WCN7750 and speaker sources from this Linux tree with
 [stage-external.sh](stage-external.sh). It applies [the Armada series](armada-ath12k/README)
 then [the OPD2515 Wi-Fi changes](wcn7750.patch) to a disposable copy. Build through the script to include those files.
-For the #194 desktop build, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
+For the #196 desktop build, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
 leave `CONFIG_OPD2515_VISUAL_ENTRY` unset. Both [build-ci.sh](build-ci.sh)
 and the [system build](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/port/opd2515-armada-alignment/armada/early-boot/build-locked-kernel.sh)
 check these settings after olddefconfig. The interconnect workarounds run
