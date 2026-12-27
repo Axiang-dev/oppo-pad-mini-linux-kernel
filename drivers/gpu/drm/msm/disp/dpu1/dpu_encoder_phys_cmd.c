@@ -387,29 +387,24 @@ static void dpu_encoder_phys_cmd_tearcheck_config(
 	tc_cfg.vsync_count = vsync_hz /
 				(mode->vtotal * drm_mode_vrefresh(mode));
 
-	/* Internal vsync rolls over once per frame without external TE. */
-	tc_cfg.hw_vsync_mode = 0;
-	tc_cfg.sync_cfg_height = mode->vtotal;
+	/*
+	 * Set the sync_cfg_height to twice vtotal so that if we lose a
+	 * TE event coming from the display TE pin we won't stall immediately
+	 */
+	tc_cfg.hw_vsync_mode = 1;
+	tc_cfg.sync_cfg_height = mode->vtotal * 2;
 	tc_cfg.vsync_init_val = mode->vdisplay;
 	tc_cfg.sync_threshold_start = DEFAULT_TEARCHECK_SYNC_THRESH_START;
 	tc_cfg.sync_threshold_continue = DEFAULT_TEARCHECK_SYNC_THRESH_CONTINUE;
-	/*
-	 * Start the tear-check at the first line; configuring it at
-	 * vdisplay makes the panel see the marker on its last line,
-	 * which shows up as tearing plus a corruption-like line.
-	 */
-	tc_cfg.start_pos = 0;
+	tc_cfg.start_pos = mode->vdisplay;
 	tc_cfg.rd_ptr_irq = mode->vdisplay + 1;
-	tc_cfg.wr_ptr_irq = 1;
 
-	/* TEAR_DETECT_CTRL = 0x14, matching downstream */
-	tc_cfg.detect_ctrl = tc_cfg.vsync_init_val + 0x14;
 	DPU_DEBUG_CMDENC(cmd_enc,
 		"tc vsync_clk_speed_hz %lu vtotal %u vrefresh %u\n",
 		vsync_hz, mode->vtotal, drm_mode_vrefresh(mode));
 	DPU_DEBUG_CMDENC(cmd_enc,
-		"tc enable %u start_pos %u rd_ptr_irq %u wr_ptr_irq %u\n",
-		tc_enable, tc_cfg.start_pos, tc_cfg.rd_ptr_irq, tc_cfg.wr_ptr_irq);
+		"tc enable %u start_pos %u rd_ptr_irq %u\n",
+		tc_enable, tc_cfg.start_pos, tc_cfg.rd_ptr_irq);
 	DPU_DEBUG_CMDENC(cmd_enc,
 		"tc hw_vsync_mode %u vsync_count %u vsync_init_val %u\n",
 		tc_cfg.hw_vsync_mode, tc_cfg.vsync_count,
