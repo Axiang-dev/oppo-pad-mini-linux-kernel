@@ -1375,7 +1375,7 @@ static int qca_set_baudrate(struct hci_dev *hdev, uint8_t baudrate)
 
 	/* Give the controller time to process the request */
 	switch (qca_soc_type(hu)) {
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN3950:
 	case QCA_WCN3988:
 	case QCA_WCN3990:
@@ -1463,7 +1463,7 @@ static unsigned int qca_get_speed(struct hci_uart *hu,
 static int qca_check_speeds(struct hci_uart *hu)
 {
 	switch (qca_soc_type(hu)) {
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN3950:
 	case QCA_WCN3988:
 	case QCA_WCN3990:
@@ -1507,7 +1507,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
 		 * changing the baudrate of chip and host.
 		 */
 		switch (soc_type) {
-		case QCA_QCC2072:
+		case QCA_WCN7750:
 		case QCA_WCN3950:
 		case QCA_WCN3988:
 		case QCA_WCN3990:
@@ -1543,7 +1543,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
 
 error:
 		switch (soc_type) {
-		case QCA_QCC2072:
+		case QCA_WCN7750:
 		case QCA_WCN3950:
 		case QCA_WCN3988:
 		case QCA_WCN3990:
@@ -1860,7 +1860,7 @@ static int qca_power_on(struct hci_dev *hdev)
 
 	switch (soc_type) {
 	case QCA_QCA6390:
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN3950:
 	case QCA_WCN3988:
 	case QCA_WCN3990:
@@ -1948,8 +1948,8 @@ static int qca_setup(struct hci_uart *hu)
 		soc_name = "qca2066";
 		break;
 
-	case QCA_QCC2072:
-		soc_name = "qcc2072";
+	case QCA_WCN7750:
+		soc_name = "wcn7750";
 		break;
 
 	case QCA_WCN3950:
@@ -1987,7 +1987,7 @@ retry:
 	clear_bit(QCA_SSR_TRIGGERED, &qca->flags);
 
 	switch (soc_type) {
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN3950:
 	case QCA_WCN3988:
 	case QCA_WCN3990:
@@ -2021,7 +2021,7 @@ retry:
 	}
 
 	switch (soc_type) {
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN3950:
 	case QCA_WCN3988:
 	case QCA_WCN3990:
@@ -2183,12 +2183,6 @@ static const struct qca_device_data qca_soc_data_wcn3998 __maybe_unused = {
 	.num_vregs = 4,
 };
 
-static const struct qca_device_data qca_soc_data_qcc2072 __maybe_unused = {
-	.soc_type = QCA_QCC2072,
-	.num_vregs = 0,
-	.capabilities = QCA_CAP_WIDEBAND_SPEECH | QCA_CAP_VALID_LE_STATES,
-};
-
 static const struct qca_device_data qca_soc_data_wcn6750 __maybe_unused = {
 	.soc_type = QCA_WCN6750,
 	.vregs = (struct qca_vreg []) {
@@ -2222,7 +2216,25 @@ static const struct qca_device_data qca_soc_data_wcn6855 __maybe_unused = {
 };
 
 static const struct qca_device_data qca_soc_data_wcn7750 = {
-	.soc_type = QCA_QCC2072,
+	.soc_type = QCA_WCN7750,
+	.vregs = (struct qca_vreg []) {
+		{ "vddio", 5000 },
+		{ "vddaon", 26000 },
+		{ "vdddig", 126000 },
+		{ "vddrfacmn", 12500 },
+		{ "vddrfa0p8", 102000 },
+		{ "vddrfa1p2", 257000 },
+		{ "vddrfa1p9", 302000 },
+		{ "vddrfa2p2", 1700000 },
+	},
+	.num_vregs = 8,
+	.capabilities = QCA_CAP_WIDEBAND_SPEECH | QCA_CAP_VALID_LE_STATES |
+			QCA_CAP_HFP_HW_OFFLOAD,
+};
+
+/* OPD2515 has six supplies, five shared with Wi-Fi. */
+static const struct qca_device_data qca_soc_data_wcn7750_opd2515 = {
+	.soc_type = QCA_WCN7750,
 	.vregs = (struct qca_vreg []) {
 		{ "vddio", 0 },
 		{ "vddaon", 0 },
@@ -2309,7 +2321,12 @@ static void qca_power_off(struct hci_uart *hu)
 		qca_regulator_disable(qcadev);
 		break;
 
-	case QCA_QCC2072:
+	case QCA_WCN7750:
+		if (!of_machine_is_compatible("oppo,opd2515")) {
+			gpiod_set_value_cansleep(qcadev->bt_en, 0);
+			break;
+		}
+		fallthrough;
 	case QCA_WCN6750:
 	case QCA_WCN6855:
 		gpiod_set_value_cansleep(qcadev->bt_en, 0);
@@ -2441,6 +2458,9 @@ static int qca_serdev_probe(struct serdev_device *serdev)
 
 	qcadev->serdev_hu.serdev = serdev;
 	data = device_get_match_data(&serdev->dev);
+	if (data == &qca_soc_data_wcn7750 && of_machine_is_compatible("oppo,opd2515"))
+		data = &qca_soc_data_wcn7750_opd2515;
+
 	serdev_device_set_drvdata(serdev, qcadev);
 	device_property_read_string_array(&serdev->dev, "firmware-name",
 					 qcadev->firmware_name, ARRAY_SIZE(qcadev->firmware_name));
@@ -2466,7 +2486,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
 	case QCA_WCN3998:
 	case QCA_WCN6750:
 	case QCA_WCN6855:
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN7850:
 		qcadev->bt_power = devm_kzalloc(&serdev->dev,
 						sizeof(struct qca_power),
@@ -2486,7 +2506,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
 	case QCA_WCN3998:
 	case QCA_WCN6750:
 	case QCA_WCN6855:
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN7850:
 		if (!device_property_present(&serdev->dev, "enable-gpios")) {
 			/*
@@ -2530,6 +2550,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
 		if (!qcadev->bt_en &&
 		    (data->soc_type == QCA_WCN6750 ||
 		     data->soc_type == QCA_WCN6855 ||
+		     data == &qca_soc_data_wcn7750 ||
 		     data->soc_type == QCA_WCN7850))
 			power_ctrl_enabled = false;
 
@@ -2538,6 +2559,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
 		if (IS_ERR(qcadev->sw_ctrl) &&
 		    (data->soc_type == QCA_WCN6750 ||
 		     data->soc_type == QCA_WCN6855 ||
+		     data == &qca_soc_data_wcn7750 ||
 		     data->soc_type == QCA_WCN7850)) {
 			dev_err(&serdev->dev, "failed to acquire SW_CTRL gpio\n");
 			return PTR_ERR(qcadev->sw_ctrl);
@@ -2622,7 +2644,7 @@ static void qca_serdev_remove(struct serdev_device *serdev)
 	case QCA_WCN3998:
 	case QCA_WCN6750:
 	case QCA_WCN6855:
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN7850:
 		if (power->vregs_on)
 			qca_power_off(&qcadev->serdev_hu);

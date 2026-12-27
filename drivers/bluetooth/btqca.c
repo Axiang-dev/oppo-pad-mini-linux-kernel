@@ -5,6 +5,7 @@
  *  Copyright (c) 2015 The Linux Foundation. All rights reserved.
  */
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/firmware.h>
 #include <linux/vmalloc.h>
 
@@ -643,7 +644,7 @@ static int qca_download_firmware(struct hci_dev *hdev,
 	memcpy(data, fw->data, size);
 	release_firmware(fw);
 
-	if (soc_type == QCA_QCC2072 && config->type == TLV_TYPE_NVM)
+	if (config->type == TLV_TYPE_NVM && config->calib_name[0])
 		qca_combine_nvm_calib(hdev, &data, &size,
 				      config->calib_name,
 				      sizeof(config->calib_name));
@@ -804,6 +805,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 		   const char *firmware_name, const char *rampatch_name)
 {
 	struct qca_fw_config config = {};
+	bool opd2515 = soc_type == QCA_WCN7750 && of_machine_is_compatible("oppo,opd2515");
 	const char *variant = "";
 	int err;
 	u8 rom_ver = 0;
@@ -845,7 +847,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 			snprintf(config.fwname, sizeof(config.fwname),
 				 "qca/htbtfw%02x.tlv", rom_ver);
 			break;
-		case QCA_QCC2072:
+		case QCA_WCN7750:
 			snprintf(config.fwname, sizeof(config.fwname),
 				 "qca/ornbtfw%02x.tlv", rom_ver);
 			break;
@@ -916,8 +918,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 	/* Give the controller some time to get ready to receive the NVM */
 	msleep(10);
 
-	if (soc_type == QCA_QCA2066 || soc_type == QCA_WCN7850 ||
-	    soc_type == QCA_QCC2072)
+	if (soc_type == QCA_QCA2066 || soc_type == QCA_WCN7850 || opd2515)
 		qca_read_fw_board_id(hdev, &boardid);
 
 	/* Download NVM configuration */
@@ -943,7 +944,12 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 			snprintf(config.fwname, sizeof(config.fwname),
 				 "qca/htnv%02x.bin", rom_ver);
 			break;
-		case QCA_QCC2072:
+		case QCA_WCN7750:
+			if (!opd2515) {
+				snprintf(config.fwname, sizeof(config.fwname),
+					 "qca/ornnv%02x.bin", rom_ver);
+				break;
+			}
 			qca_get_nvm_name_by_board(config.fwname, sizeof(config.fwname),
 						  "ornnv", soc_type, ver,
 						  rom_ver, boardid);
@@ -989,7 +995,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 		}
 	}
 
-	if (soc_type == QCA_QCC2072)
+	if (opd2515)
 		qca_get_nvm_name_by_board(config.calib_name,
 					  sizeof(config.calib_name),
 					  "ornbcscal", soc_type, ver,
@@ -1014,6 +1020,10 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 	case QCA_WCN3991:
 	case QCA_WCN6750:
 	case QCA_WCN6855:
+	case QCA_WCN7750:
+		if (opd2515)
+			break;
+		fallthrough;
 	case QCA_WCN7850:
 		err = qca_disable_soc_logging(hdev);
 		if (err < 0)
@@ -1050,7 +1060,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
 	switch (soc_type) {
 	case QCA_WCN3991:
 	case QCA_WCN6750:
-	case QCA_QCC2072:
+	case QCA_WCN7750:
 	case QCA_WCN6855:
 	case QCA_WCN7850:
 		/* get fw build info */

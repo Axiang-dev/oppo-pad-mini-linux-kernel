@@ -6,7 +6,7 @@ source_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 output_root=$(realpath -m -- "${1:?Pass an out-of-tree build directory}")
 export ARCH=arm64
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
-export KBUILD_BUILD_VERSION=188
+export KBUILD_BUILD_VERSION=189
 jobs=${JOBS:-$(nproc)}
 dtb=arch/arm64/boot/dts/qcom/molokai-oppo-ivy.dtb
 
@@ -49,6 +49,8 @@ external="$output_root/opd2515-external"
 "$source_root/tools/opd2515/stage-external.sh" "$external"
 "${make_args[@]}" "M=$external/wifi" CONFIG_ATH12K_AHB=y \
     KCFLAGS=-DCONFIG_ATH12K_AHB=1 -j"$jobs" modules
+test -s "$external/wifi/ath12k.ko"
+test -s "$external/wifi/wifi7/ath12k_wifi7.ko"
 for module in splash speaker-id speaker-card speaker-fe speaker-lpass; do
     "${make_args[@]}" "M=$external/$module" -j"$jobs" modules
 done

@@ -1,0 +1,9 @@
+Unmodified Wi-Fi patches from armada-os/armada at
+5fe5bafb3743eef51ed72998622ef484412b497c, packages/kernel/patches/
+(Linux 7.4). Keep series in upstream order. 0039-0041 provide the
+hardware and QDSS context required by the WCN7750 series. 1183 limits
+6 GHz association to HE. This is a source input, not a rootfs update.
+
+Check paths are confined to drivers/net/wireless/ath/ath12k, and stage
+in an empty directory with tools/opd2515/stage-external.sh. Keep OPD2515
+changes in ../wcn7750.patch only. Build ath12k and ath12k_wifi7 with AHB.

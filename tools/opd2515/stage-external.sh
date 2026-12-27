@@ -25,8 +25,12 @@ ath12k="$source_root/drivers/net/wireless/ath/ath12k"
 wifi="$output/wifi"
 mkdir -p -- "$wifi/wifi7"
 for file in "$ath12k"/{Makefile,*.[ch]}; do
-    [[ ${file##*/} == dp_stats.h ]] && continue
     install -m 0644 -- "$file" "$wifi/"
 done
 install -m 0644 -- "$ath12k"/wifi7/{Makefile,*.[ch]} "$wifi/wifi7/"
+# Apply the upstream series before board quirks.
+series="$here/armada-ath12k"
+while IFS= read -r file; do
+    patch --batch --forward --fuzz=0 --no-backup-if-mismatch -p6 -d "$wifi" < "$series/$file"
+done < "$series/series"
 patch --batch --forward --fuzz=0 -p1 -d "$wifi" < "$here/wcn7750.patch"
