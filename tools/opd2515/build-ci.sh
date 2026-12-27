@@ -34,6 +34,8 @@ grep -Fxq '# CONFIG_OPD2515_VISUAL_ENTRY is not set' "$config"
 mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
+    fs/exfat/exfat.ko \
+    fs/ntfs3/ntfs3.ko \
     fs/binfmt_misc.ko \
     drivers/input/misc/uinput.ko \
     drivers/input/joydev.ko \

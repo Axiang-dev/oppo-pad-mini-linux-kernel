@@ -28,4 +28,7 @@ require_options m INPUT_UINPUT INPUT_JOYDEV JOYSTICK_XPAD HID_PLAYSTATION \
 # SteamOS Manager needs a real tracefs instance and OOM events.
 require_options y FTRACE FUNCTION_TRACER DYNAMIC_FTRACE FTRACE_SYSCALLS
 require_options y TRACING EVENT_TRACING
+# Removable game storage and UTF-8 filenames.
+require_options y NLS_UTF8
+require_options m EXFAT_FS NTFS3_FS
 exit "$failed"
