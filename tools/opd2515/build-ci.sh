@@ -23,6 +23,7 @@ cp "$source_root/arch/arm64/configs/opd2515_defconfig" "$config"
 # The runtime board tree represents the overlay stack used for the #184 test.
 dtc -q -I dts -O dtb -o "$output_root/$dtb" \
     "$source_root/tools/opd2515/verified-board.dts"
+"$source_root/tools/opd2515/check-board.sh" "$output_root/$dtb"
 
 make_args=(make -C "$source_root" "O=$output_root")
 "${make_args[@]}" olddefconfig

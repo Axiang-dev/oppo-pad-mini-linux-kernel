@@ -611,7 +611,7 @@
 		};
 
 		firmware-hold@8aa00000 {
-			reg = <0x00 0x8aa00000 0x00 0xeb9c000>;
+			reg = <0x00 0x8aa00000 0x00 0xeb9a000>;
 			no-map;
 		};
 
