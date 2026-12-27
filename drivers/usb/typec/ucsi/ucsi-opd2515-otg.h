@@ -121,14 +121,29 @@ static bool opd_otg_requested(struct opd_otg_state *otg)
  */
 static void opd_otg_queue_cid_check(struct opd_otg_state *otg, unsigned int delay_ms)
 {
+	unsigned long delay = msecs_to_jiffies(delay_ms);
+	unsigned long deadline = jiffies + delay;
+
 	if (!opd_otg_powered() || !otg->online || otg->request ||
-	    otg->connected || otg->redetect_pending || otg->redetect_used)
+	    otg->connected || otg->redetect_used || otg->output_possible ||
+	    otg->stopping || otg->timed_out)
 		return;
+
+	if (otg->redetect_pending) {
+		/* A fresh CID notification can preempt a long startup backoff.
+		 * Keep the original read budget and never defer an earlier check.
+		 */
+		if (time_before(deadline, otg->redetect_at)) {
+			otg->redetect_at = deadline;
+			mod_delayed_work(system_percpu_wq, &otg->work, 0);
+		}
+		return;
+	}
 
 	otg->redetect_pending = true;
 	otg->cid_retries = 0;
-	otg->redetect_at = jiffies + msecs_to_jiffies(delay_ms);
-	queue_delayed_work(system_percpu_wq, &otg->work, msecs_to_jiffies(delay_ms));
+	otg->redetect_at = deadline;
+	queue_delayed_work(system_percpu_wq, &otg->work, delay);
 }
 
 static void opd_otg_status(struct opd_otg_state *otg, bool connected,
@@ -173,9 +188,8 @@ static void opd_otg_message(const void *data, size_t len, void *priv)
 		if (event == OPD_OTG_ATTACH || event == OPD_OTG_DETACH) {
 			otg->request = event == OPD_OTG_ATTACH;
 			otg->redetect_pending = false;
-			if (!otg->request)
-				otg->redetect_used = false;
 			if (!otg->request) {
+				otg->redetect_used = false;
 				otg->source_host = false;
 				otg->epoch++;
 			}
