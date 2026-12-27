@@ -6,7 +6,7 @@ source_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 output_root=$(realpath -m -- "${1:?Pass an out-of-tree build directory}")
 export ARCH=arm64
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
-export KBUILD_BUILD_VERSION=193
+export KBUILD_BUILD_VERSION=194
 # Match archive builds even when CI checks out a non-tagged Git commit.
 export LOCALVERSION=
 jobs=${JOBS:-$(nproc)}
@@ -20,7 +20,7 @@ cp "$source_root/arch/arm64/configs/opd2515_defconfig" "$config"
     --set-str EXTRA_FIRMWARE_DIR "" \
     --set-str INITRAMFS_SOURCE ""
 
-# The runtime board tree represents the overlay stack used for the #184 test.
+# The runtime board tree represents the overlay stack used for the tablet.
 dtc -q -I dts -O dtb -o "$output_root/$dtb" \
     "$source_root/tools/opd2515/verified-board.dts"
 "$source_root/tools/opd2515/check-board.sh" "$output_root/$dtb"
