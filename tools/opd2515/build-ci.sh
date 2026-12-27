@@ -41,6 +41,10 @@ fi
 mapfile -t built_modules < "$output_root/modules.order"
 printf 'In-tree modules built: %s\n' "${#built_modules[@]}"
 for module in \
+    sound/core/seq/snd-seq.ko \
+    sound/core/snd-seq-device.ko \
+    sound/core/seq/snd-seq-midi.ko \
+    sound/core/seq/snd-seq-midi-event.ko \
     fs/exfat/exfat.ko \
     drivers/net/wireguard/wireguard.ko \
     net/netfilter/nf_tables.ko \
