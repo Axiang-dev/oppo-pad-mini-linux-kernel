@@ -20,6 +20,11 @@ require_options y BLK_DEV_LOOP SQUASHFS SQUASHFS_ZSTD OVERLAY_FS
 require_options y NTSYNC PROC_CHILDREN
 require_options m BINFMT_MISC
 require_options y FW_LOADER_COMPRESS FW_LOADER_COMPRESS_XZ FW_LOADER_COMPRESS_ZSTD
+# Keep Armada power profiles, GPU auto/manual control and thermal cooling available.
+require_options y ARM_QCOM_CPUFREQ_HW CPU_FREQ_GOV_PERFORMANCE CPU_FREQ_GOV_SCHEDUTIL
+require_options m CPU_FREQ_GOV_CONSERVATIVE
+require_options y DEVFREQ_GOV_SIMPLE_ONDEMAND DEVFREQ_GOV_USERSPACE
+require_options y CPU_FREQ_THERMAL DEVFREQ_THERMAL QCOM_TSENS
 # No onboard gamepad. Keep uinput modular for the tablet touch service.
 require_options y HIDRAW UHID HID_MICROSOFT JOYSTICK_XPAD_FF JOYSTICK_XPAD_LEDS \
     PLAYSTATION_FF SONY_FF NINTENDO_FF STEAM_FF
