@@ -4,7 +4,8 @@ The [alignment plan](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/port
 tracks work on `port/opd2515-armada-alignment` in both repositories.
 The starting point is the **#188 test kernel** with its own module directory,
 `7.4.0-rc1-opd2515-maint4`. Candidate #189 uses a separate
-`7.4.0-rc1-opd2515-maint5` module directory. The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
+`7.4.0-rc1-opd2515-maint5` module directory. Candidate #190 adds GuestOS Zstd support under
+`7.4.0-rc1-opd2515-maint6`. The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
 pins the earlier #184 source at `a47efd786`. These module directories are
 not interchangeable. Keep the matching system and kernel revisions together.
 
@@ -25,7 +26,7 @@ DTB from [verified-board.dts](verified-board.dts). The CI artifact contains
 The build stages WCN7750 and speaker sources from this Linux tree with
 [stage-external.sh](stage-external.sh). It applies [the Armada series](armada-ath12k/README)
 then [the OPD2515 Wi-Fi changes](wcn7750.patch) to a disposable copy. Build through the script to include those files.
-For the #189 desktop build, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
+For the #190 desktop build, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
 leave `CONFIG_OPD2515_VISUAL_ENTRY` unset. Both [build-ci.sh](build-ci.sh)
 and the [system build](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/port/opd2515-armada-alignment/armada/early-boot/build-locked-kernel.sh)
 check these settings after olddefconfig. The interconnect workarounds run
@@ -55,4 +56,4 @@ Wi-Fi uses the Linux 7.4 patch series listed above. OPD2515 still uses five
 rails, PAS calibration, PHY microcode via M3_INFO, and the stock trace file.
 Test cold boot, simultaneous Bluetooth input and Wi-Fi traffic, toggling
 each radio with the other active, and suspend/resume before changing the
-system build lock. Never mix #188 and #189 modules.
+system build lock. Keep each build with its own modules.

@@ -1,7 +1,7 @@
 OPPO Pad Mini OPD2515 kernel port
 =================================
 
-This branch contains the OPD2515 alignment test kernel, candidate #189.
+This branch contains the OPD2515 alignment test kernel, candidate #190.
 USB role polling is bounded and the visual probe is disabled. The new
 combination still needs hardware testing. Install the published image
 for everyday use and keep test modules with their matching kernel.

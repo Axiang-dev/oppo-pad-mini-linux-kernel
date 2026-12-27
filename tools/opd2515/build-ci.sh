@@ -6,7 +6,7 @@ source_root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 output_root=$(realpath -m -- "${1:?Pass an out-of-tree build directory}")
 export ARCH=arm64
 export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
-export KBUILD_BUILD_VERSION=189
+export KBUILD_BUILD_VERSION=190
 jobs=${JOBS:-$(nproc)}
 dtb=arch/arm64/boot/dts/qcom/molokai-oppo-ivy.dtb
 
@@ -26,6 +26,10 @@ dtc -q -I dts -O dtb -o "$output_root/$dtb" \
 
 make_args=(make -C "$source_root" "O=$output_root")
 "${make_args[@]}" olddefconfig
+# armada-guestos mounts two zstd-compressed SquashFS images under OverlayFS.
+for option in BLK_DEV_LOOP SQUASHFS SQUASHFS_ZSTD OVERLAY_FS; do
+    grep -Fxq "CONFIG_$option=y" "$config" || { echo "Missing CONFIG_$option=y" >&2; exit 1; }
+done
 grep -Fxq CONFIG_OPD2515_ICC_BOOT_QUIRKS=y "$config"
 grep -Fxq '# CONFIG_OPD2515_VISUAL_ENTRY is not set' "$config"
 "${make_args[@]}" -o "$dtb" -j"$jobs" Image modules
