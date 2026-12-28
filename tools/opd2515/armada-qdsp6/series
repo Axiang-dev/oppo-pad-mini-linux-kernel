@@ -1,0 +1,4 @@
+0612-ROCKNIX-odin3-q6apm-start-mi2s-port-at-prepare.patch
+0613-ASoC-q6apm-scope-prepare-start-to-MI2S.patch
+0529-ASoC-qdsp6-q6apm-fail-the-graph-open-when-the-DSP-rejects-it.patch
+0530-ASoC-qdsp6-release-AudioReach-graphs-across-system-suspend.patch

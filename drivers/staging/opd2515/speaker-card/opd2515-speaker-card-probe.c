@@ -899,6 +899,9 @@ static int __init opd2515_card_init(void)
 			return ret;
 	}
 
+	/* Direct graph probes have no snd_soc_card as driver data. */
+	if (!direct_graph)
+		opd2515_card_driver.driver.pm = &snd_soc_pm_ops;
 	ret = platform_driver_register(&opd2515_card_driver);
 	if (ret)
 		goto unregister_pins;
