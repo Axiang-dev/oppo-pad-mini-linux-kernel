@@ -1,0 +1,2 @@
+# Unified diff context lines start with a required space.
+speaker-feedback.patch whitespace=-blank-at-eol,-space-before-tab

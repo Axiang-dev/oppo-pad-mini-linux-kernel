@@ -1,6 +1,6 @@
 --- a/speaker-apm/q6apm.c
 +++ b/speaker-apm/q6apm.c
-@@ -29,6 +29,24 @@
+@@ -29,12 +29,59 @@
  
  static struct q6apm *g_apm;
  
@@ -11,43 +11,37 @@
 +int opd_alsa_live_gain(struct q6apm *apm, struct audioreach_module *mod, unsigned int control);
 +int opd_alsa_live_gain(struct q6apm *apm, struct audioreach_module *mod, unsigned int control)
 +{
-+	unsigned int gain = DIV_ROUND_CLOSEST(control * 2048, 82);
-+	int ret;
-+
 +	if (!READ_ONCE(opd_playback_open))
 +		return 0;
-+	ret = audioreach_gain_set_vol_ctrl(apm, mod, gain);
-+	pr_info("opd-alsa-live control=%u gain=%u rc=%d\n", control, gain, ret);
-+	return ret;
++	return audioreach_gain_set_vol_ctrl(apm, mod, DIV_ROUND_CLOSEST(control * 2048, 82));
 +}
-+
 +
  int q6apm_send_cmd_sync(struct q6apm *apm, struct gpr_pkt *pkt,
  			uint32_t rsp_opcode)
  {
-@@ -36,6 +54,56 @@
+ 	gpr_device_t *gdev = apm->gdev;
  
  	pkt->hdr.dest_domain = audioreach_gpr_dest_domain(gdev);
- 
++
 +	if (of_machine_is_compatible("oppo,opd2515") && pkt->hdr.opcode == APM_CMD_GRAPH_OPEN) {
 +
 +		if (opd_alsa_matches(pkt, opd_alsa_playback_original, sizeof(opd_alsa_playback_original))) {
 +			struct audioreach_module *mod = idr_find(&apm->modules_idr, 0x6004);
++			unsigned int control, gain;
 +			int ret;
 +
-+			unsigned int gain;
-+
-+			if (!mod || mod->module_id != 0x0700101b ||
-+			    (mod->gain != 41 && mod->gain != 82))
++			if (!mod || mod->module_id != 0x0700101b)
 +				return -EINVAL;
-+			/* Resolve the ratio with the existing peak-240 PCM stimulus. */
-+			gain = mod->gain == 41 ? 1024 : 2048;
++			/* Resume uses the same bounded control as live playback. */
++			control = READ_ONCE(mod->gain);
++			if (control > 82)
++				return -EINVAL;
++			gain = DIV_ROUND_CLOSEST(control * 2048, 82);
 +			ret = opd_alsa_send(apm, pkt, APM_CMD_GRAPH_OPEN,
 +					    opd_alsa_playback_original, sizeof(opd_alsa_playback_original));
 +			if (ret)
 +				return ret;
 +			ret = audioreach_gain_set_vol_ctrl(apm, mod, gain);
-+			pr_info("opd-alsa-nxp playback control=%u gain=%u rc=%d\n", mod->gain, gain, ret);
 +			WRITE_ONCE(opd_playback_open, !ret);
 +			return ret;
 +		}
@@ -58,35 +52,18 @@
 +			return opd_alsa_open_tx(apm, pkt);
 +#endif
 +#if OPD_ALSA_HAS_RX_TAP
-+		if (opd_alsa_matches(pkt, opd_alsa_capture_original, sizeof(opd_alsa_capture_original))) {
-+			int ret = opd_alsa_send(apm, pkt, APM_CMD_GRAPH_OPEN,
-+						opd_alsa_capture_graft, sizeof(opd_alsa_capture_graft));
-+
-+			pr_info("opd-alsa-rx-tap graph open rc=%d\n", ret);
-+			return ret;
-+		}
++		if (opd_alsa_matches(pkt, opd_alsa_capture_original, sizeof(opd_alsa_capture_original)))
++			return opd_alsa_send(apm, pkt, APM_CMD_GRAPH_OPEN,
++					     opd_alsa_capture_graft, sizeof(opd_alsa_capture_graft));
 +#endif
 +	}
-+
-+	if (of_machine_is_compatible("oppo,opd2515") &&
-+	    (pkt->hdr.opcode == APM_CMD_GRAPH_OPEN || pkt->hdr.opcode == APM_CMD_SET_CFG)) {
-+		const size_t size = pkt->hdr.pkt_size;
-+
-+		if (size >= GPR_HDR_SIZE && size <= 4096) {
-+			pr_info("opd-alsa-graph opcode=%#x bytes=%zu\n", pkt->hdr.opcode, size);
-+			print_hex_dump(KERN_INFO, "opd-alsa-graph ", DUMP_PREFIX_OFFSET,
-+				       32, 1, pkt, size, false);
-+		}
-+	}
-+
+ 
  	return audioreach_send_cmd_sync(&gdev->dev, gdev, &apm->result, &apm->lock,
  					NULL, &apm->wait, pkt, rsp_opcode);
- }
-@@ -110,6 +178,11 @@
+@@ -117,6 +164,10 @@
  
  	mgmt_cmd = (void *)pkt + GPR_HDR_SIZE + APM_CMD_HDR_SIZE;
  
-+
 +	if (opcode == APM_CMD_GRAPH_CLOSE)
 +		list_for_each_entry(sg, &info->sg_list, node)
 +			if (sg->sub_graph_id == 0x4001)
@@ -94,14 +71,20 @@
  	mgmt_cmd->num_sub_graphs = num_sub_graphs;
  
  	param_data = &mgmt_cmd->param_data;
-@@ -149,15 +222,15 @@
+@@ -153,18 +204,20 @@
+ {
+ 	struct gpr_pkt *pkt __free(kfree) = audioreach_alloc_apm_cmd_pkt(0,
+ 								APM_CMD_GET_SPF_STATE, 0);
++	int ret;
++
  	if (IS_ERR(pkt))
  		return PTR_ERR(pkt);
  
 -	q6apm_send_cmd_sync(apm, pkt, APM_CMD_RSP_GET_SPF_STATE);
-+	int ret = q6apm_send_cmd_sync(apm, pkt, APM_CMD_RSP_GET_SPF_STATE);
- 
+-
 -	return apm->state;
++	ret = q6apm_send_cmd_sync(apm, pkt, APM_CMD_RSP_GET_SPF_STATE);
++
 +	return ret < 0 ? ret : READ_ONCE(apm->state);
  }
  
@@ -113,26 +96,24 @@
  
  	return false;
  }
-@@ -907,8 +980,10 @@
+@@ -914,8 +967,9 @@
  
  	g_apm = apm;
  
 -	q6apm_get_apm_state(apm);
 -
 +	/* APR installs the GPR receive callback after this probe returns.
-+	 * On this diagnostic image there is no board sound card. PRM and
-+	 * the readiness probe query SPF after APM has finished binding.
++	 * PRM and the speaker service query SPF after APM has bound.
 +	 */
  	ret = snd_soc_register_component(dev, &q6apm_audio_component, NULL, 0);
  	if (ret < 0) {
  		dev_err(dev, "failed to register q6apm: %d\n", ret);
 --- a/speaker-apm/topology.c
 +++ b/speaker-apm/topology.c
-@@ -1324,6 +1324,19 @@
+@@ -1324,6 +1324,20 @@
  	struct snd_soc_dapm_widget *dw = snd_soc_dapm_kcontrol_to_widget(kcontrol);
  	struct audioreach_module *mod = dw->dobj.private;
  
-+
 +	if (mod->instance_id == 0x6004 && of_machine_is_compatible("oppo,opd2515")) {
 +		extern int opd_alsa_live_gain(struct q6apm *, struct audioreach_module *, unsigned int);
 +		struct snd_soc_component *component = snd_soc_dapm_to_component(dw->dapm);
@@ -144,13 +125,15 @@
 +		ret = opd_alsa_live_gain(dev_get_drvdata(component->dev), mod, value);
 +		if (ret)
 +			return ret;
++		WRITE_ONCE(mod->gain, value);
++		return 1;
 +	}
  	mod->gain = ucontrol->value.integer.value[0];
  
  	return 1;
 --- a/speaker-fe/q6apm-dai.c
 +++ b/speaker-fe/q6apm-dai.c
-@@ -507,8 +507,11 @@
+@@ -541,8 +541,11 @@
  
  	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
  		runtime->hw = q6apm_dai_hardware_playback;
@@ -163,19 +146,19 @@
  
  	/* Ensure that buffer size is a multiple of period size */
  	ret = snd_pcm_hw_constraint_integer(runtime, SNDRV_PCM_HW_PARAM_PERIODS);
-@@ -641,6 +644,9 @@
+@@ -671,6 +674,9 @@
+ 		break;
  	case SNDRV_PCM_FORMAT_S24_LE:
  		prtd->bits_per_sample = 24;
- 		break;
++		break;
 +	case SNDRV_PCM_FORMAT_S32_LE:
 +		prtd->bits_per_sample = 32;
-+		break;
+ 		break;
  	default:
  		return -EINVAL;
- 	}
 --- a/speaker-lpass/q6apm-lpass-dais.c
 +++ b/speaker-lpass/q6apm-lpass-dais.c
-@@ -521,7 +521,7 @@
+@@ -630,7 +630,7 @@
  	struct snd_soc_dai_driver *dais;
  	struct device *dev = &pdev->dev;
  	int num_dais;
@@ -184,7 +167,7 @@
  
  	dai_data = devm_kzalloc(dev, sizeof(*dai_data), GFP_KERNEL);
  	if (!dai_data)
-@@ -543,6 +543,23 @@
+@@ -652,6 +652,23 @@
  	cfg.q6tdm_ops = &q6tdm_ops;
  	dais = q6dsp_audio_ports_set_config(dev, &cfg, &num_dais);
  

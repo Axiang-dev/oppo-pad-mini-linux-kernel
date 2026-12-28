@@ -27,14 +27,18 @@ static int opd_alsa_configure(struct q6apm *apm, const struct gpr_pkt *original,
 {
 	const u8 *end = record + size;
 	while (record < end) {
-		size_t length = 16 + ALIGN(get_unaligned_le32(record + 8), 8);
+		size_t length;
+
+		if (end - record < 16)
+			return -EINVAL;
+		length = 16 + ALIGN((size_t)get_unaligned_le32(record + 8), 8);
 
 		if (length > end - record)
 			return -EINVAL;
 		if (get_unaligned_le32(record) == iid) {
 			int ret = opd_alsa_send(apm, original, APM_CMD_SET_CFG, record, length);
 
-			pr_info("opd-alsa-nxp iid=%#x param=%#x rc=%d\n",
+			pr_debug("opd-alsa-nxp iid=%#x param=%#x rc=%d\n",
 				iid, get_unaligned_le32(record + 4), ret);
 			if (ret)
 				return ret;
