@@ -50,9 +50,22 @@ This control restores only the DPU and DSI output paths from
 This includes the old command-mode interrupt hooks for comparison.
 Keep them out of production. Adreno GMU, common component binding,
 the panel sequence, board, wireless and audio stay at #197. Use the
-same desktop stack, check the first frame and record the refresh
-rate. End the test on visible flicker. A clean boot alone cannot
-identify the responsible change.
+same desktop stack for comparisons. On the tablet the bands persisted
+at startup. After a temporary switch to hardware rendering, a display
+power cycle produced colored noise at 144 Hz. Another cycle restored
+the image with the same compositor and zero system suspends.
+
+Candidate #199 uses `7.4.0-rc1-opd2515-maint15`. The XN254 command
+table now includes the two delays present in the stock 60, 90, 120
+and 144 Hz on-command streams. Wait 30 ms after `9d aa` and 120 ms
+after `11` before sending the next command. The 238 payloads, reset
+sequence, DSI rates and DSC settings are unchanged. A full panel
+initialization now requests a total of 150 ms more wait time.
+
+Keep the same compositor and refresh rate when comparing #198 and
+#199. Check the first desktop frame, screen off/on and system suspend
+separately. Record the renderer and suspend counters. Stop on flicker.
+No tablet result is available for #199.
 
 The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
 pins the earlier #184 source at `a47efd786`. These module directories are
@@ -81,7 +94,7 @@ predates module archiving and produced a release with a trailing plus.
 The build stages WCN7750 and speaker sources from this Linux tree with
 [stage-external.sh](stage-external.sh). It applies [the Armada series](armada-ath12k/README)
 then [the OPD2515 Wi-Fi changes](wcn7750.patch) to a disposable copy. Build through the script to include those files.
-For the #197 and #198 desktop builds, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
+For desktop builds #197 through #199, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
 leave `CONFIG_OPD2515_VISUAL_ENTRY` unset. Both [build-ci.sh](build-ci.sh)
 and the [system build](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/port/opd2515-armada-alignment/armada/early-boot/build-locked-kernel.sh)
 check these settings after olddefconfig. The interconnect workarounds run

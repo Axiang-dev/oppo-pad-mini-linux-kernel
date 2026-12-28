@@ -160,11 +160,8 @@ static void novatek_nt37801_on(struct mipi_dsi_multi_context *dsi_ctx)
 /*
  * OPPO XN254 bring-up: replay the FDT stream, then enable TE reporting.
  *
- * The FDT on-command only carries the panel's private register writes; the
- * tear-on command is driver responsibility (downstream does it through
- * qcom,mdss-dsi-te-dcs-command). Without it the panel never pulses TE, the
- * DPU waits forever for a vsync, and the screen stays black after the first
- * frame. Keep this call even if the FDT stream looks complete.
+ * The panel sequence configures private tear settings. Restore the
+ * VBLANK tear source at the end so the DPU can keep receiving TE.
  */
 static void oppo_xn254_on(struct novatek_nt37801 *ctx,
 			  struct mipi_dsi_multi_context *dsi_ctx)
@@ -180,8 +177,8 @@ static void oppo_xn254_on(struct novatek_nt37801 *ctx,
 	 * definition for this exact panel (dsi-panel-XN254-P-D-A0040-dsc-cmd.dtsi):
 	 * 238 commands / 2793 encoded bytes, including SET_COLUMN_ADDRESS (0x2A),
 	 * SET_PAGE_ADDRESS (0x2B), SET_TEAR_ON (0x35) and the 120 Hz timing
-	 * switch (0x2F 01). The raw stream also specified 30 and 120 ms
-	 * waits at indices 31 and 227. Keep existing startup timing here.
+	 * switch (0x2F 01). Honor the panel's post-command delays before
+	 * the next register write, including the wait after EXIT_SLEEP.
 	 *
 	 * mipi_dsi_dcs_write_buffer() chooses the short or long packet format
 	 * from the payload length, so the original packet types are preserved.
@@ -192,6 +189,8 @@ static void oppo_xn254_on(struct novatek_nt37801 *ctx,
 		mipi_dsi_dcs_write_buffer_multi(dsi_ctx, cmd->payload, cmd->len);
 		if (dsi_ctx->accum_err)
 			return;
+		if (cmd->post_wait_ms)
+			mipi_dsi_msleep(dsi_ctx, cmd->post_wait_ms);
 	}
 
 	/*
