@@ -93,3 +93,22 @@ rails, PAS calibration, PHY microcode via M3_INFO, and the stock trace file.
 Test cold boot, simultaneous Bluetooth input and Wi-Fi traffic, toggling
 each radio with the other active, and suspend/resume before changing the
 system build lock. Keep each build with its own modules.
+
+## Separate ARM64 EFI Stub experiment
+
+The native entry still imports RAM and reservations into its built-in board
+tree. An EFI Stub needs the boot manager's device tree, including the EFI
+system table and memory map under /chosen. The optional profile keeps the
+OPD2515 interconnect quirk and gives its modules a separate -efilab release.
+
+Copy opd2515_defconfig to an empty output directory as .config. Run
+`tools/opd2515/efi-stub-lab.sh prepare OUT/.config`, resolve olddefconfig,
+then run `tools/opd2515/efi-stub-lab.sh check OUT/.config` and the normal
+Armada config check. Start with an empty INITRAMFS_SOURCE. Assemble the
+matching userspace and modules before building the final Image. Use the boot
+manager's initrd directive for LoadFile2. CMDLINE_FORCE ignores initrd
+paths supplied as load options. The lab configuration disables the runtime
+mapping call, EFI runtime services and fixed-address ramoops writes until the
+firmware memory map has been checked. Only use the
+split board DTB in the boot manager. This config check does not test firmware
+memory reservations, driver startup or the radio handoff on a tablet.
