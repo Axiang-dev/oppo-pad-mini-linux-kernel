@@ -1375,17 +1375,13 @@ int a6xx_gmu_resume(struct a6xx_gpu *a6xx_gpu)
 		status = GMU_COLD_BOOT;
 	}
 
-	dev_dbg(gmu->dev, "opd2515-gmu: resume boot=%s\n",
-		 status == GMU_WARM_BOOT ? "warm" : "cold");
 	ret = a6xx_gmu_fw_start(gmu, status);
 	if (ret)
 		goto disable_irq;
 
 	ret = a6xx_hfi_start(gmu, status);
-	if (ret) {
-		dev_err(gmu->dev, "opd2515-gmu: hfi-start ret=%d\n", ret);
+	if (ret)
 		goto disable_irq;
-	}
 
 	/*
 	 * Turn on the GMU firmware fault interrupt after we know the boot
@@ -1441,14 +1437,9 @@ static void a6xx_gmu_shutdown(struct a6xx_gmu *gmu)
 	 * oob_gpu handshake wasn't done after the last wake up. So do a dummy handshake here when
 	 * required
 	 */
-	dev_dbg(gmu->dev, "opd2515-gmu: shutdown needs_hw_init=%d\n",
-		 adreno_gpu->base.needs_hw_init);
 	if (adreno_gpu->base.needs_hw_init) {
-		ret = a6xx_gmu_set_oob(&a6xx_gpu->gmu, GMU_OOB_GPU_SET);
-		if (ret) {
-			dev_err(gmu->dev, "opd2515-gmu: shutdown oob ret=%d\n", ret);
+		if (a6xx_gmu_set_oob(&a6xx_gpu->gmu, GMU_OOB_GPU_SET))
 			goto force_off;
-		}
 
 		a6xx_gmu_clear_oob(&a6xx_gpu->gmu, GMU_OOB_GPU_SET);
 	}
@@ -1459,29 +1450,15 @@ static void a6xx_gmu_shutdown(struct a6xx_gmu *gmu)
 	ret = a6xx_gmu_wait_for_idle(gmu);
 
 	/* If the GMU isn't responding assume it is hung */
-	if (ret) {
-		u32 power_state;
-
-		if (adreno_is_a8xx(adreno_gpu))
-			power_state = gmu_read(gmu, REG_A8XX_GPU_GMU_CX_GMU_RPMH_POWER_STATE);
-		else
-			power_state = gmu_read(gmu, REG_A6XX_GPU_GMU_CX_GMU_RPMH_POWER_STATE);
-
-		dev_info(gmu->dev,
-			 "opd2515-gmu: wait-idle ret=%d expected=%d actual=%#x gx_on=%d\n",
-			 ret, gmu->idle_level, power_state,
-			 adreno_gpu->funcs->gx_is_on(adreno_gpu));
+	if (ret)
 		goto force_off;
-	}
 
 	adreno_gpu->funcs->bus_halt(adreno_gpu, a6xx_gpu->hung);
 
 	/* tell the GMU we want to slumber */
 	ret = a6xx_gmu_notify_slumber(gmu);
-	if (ret) {
-		dev_info(gmu->dev, "opd2515-gmu: notify-slumber ret=%d\n", ret);
+	if (ret)
 		goto force_off;
-	}
 
 	ret = gmu_poll_timeout(gmu,
 		REG_A6XX_GPU_GMU_AO_GPU_CX_BUSY_STATUS, val,
@@ -1516,7 +1493,6 @@ static void a6xx_gmu_shutdown(struct a6xx_gmu *gmu)
 	return;
 
 force_off:
-	dev_info(gmu->dev, "opd2515-gmu: shutdown fallback ret=%d\n", ret);
 	a6xx_gmu_force_off(gmu);
 }
 
@@ -1533,7 +1509,6 @@ int a6xx_gmu_stop(struct a6xx_gpu *a6xx_gpu)
 	 * Force the GMU off if we detected a hang, otherwise try to shut it
 	 * down gracefully
 	 */
-	dev_dbg(gmu->dev, "opd2515-gmu: stop hung=%d\n", gmu->hung);
 	if (gmu->hung)
 		a6xx_gmu_force_off(gmu);
 	else
@@ -1913,19 +1888,16 @@ static int a6xx_gmu_rpmh_votes_init(struct a6xx_gmu *gmu)
 	struct adreno_gpu *adreno_gpu = &a6xx_gpu->base;
 	const struct a6xx_info *info = adreno_gpu->info->a6xx;
 	struct msm_gpu *gpu = &adreno_gpu->base;
+	size_t gmxc_lvl_count;
 	const char *sec_id;
 	const u16 *gmxc;
-	size_t gmxc_count;
 	int ret;
 
-	gmxc = a6xx_gmu_rpmh_read_arc("gmxc.lvl", &gmxc_count);
+	gmxc = a6xx_gmu_rpmh_read_arc("gmxc.lvl", &gmxc_lvl_count);
 	if (gmxc == ERR_PTR(-EPROBE_DEFER))
 		return -EPROBE_DEFER;
 
-	/*
-	 * If GMxC is present, prefer that as secondary rail for GX votes. Some
-	 * SoCs list it in the command DB without any level, use MX there.
-	 */
+	/* If GMxC has levels, prefer it as the secondary rail for GX votes */
 	sec_id = IS_ERR_OR_NULL(gmxc) ? "mx.lvl" : "gmxc.lvl";
 
 	/* Build the GX votes */
@@ -2379,12 +2351,9 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
 	gmu->idle_level = (adreno_gpu->info->quirks & ADRENO_QUIRK_IFPC) ?
 		GMU_IDLE_STATE_IFPC : GMU_IDLE_STATE_ACTIVE;
 
-	/* Diagnostic control for the A829 idle transition on OPD2515. */
-	if (adreno_is_a829(adreno_gpu) &&
-	    of_machine_is_compatible("oppo,opd2515")) {
+	/* Keep the verified A829 active-idle policy on the OPPO tablet. */
+	if (adreno_is_a829(adreno_gpu) && of_machine_is_compatible("oppo,opd2515"))
 		gmu->idle_level = GMU_IDLE_STATE_ACTIVE;
-		dev_info(gmu->dev, "opd2515-gmu: diagnostic IFPC disabled\n");
-	}
 
 	pm_runtime_enable(gmu->dev);
 
