@@ -1,10 +1,11 @@
 OPPO Pad Mini OPD2515 kernel port
 =================================
 
-This branch contains the OPD2515 alignment test kernel, candidate #197.
-USB role polling is bounded and the visual probe is disabled. The new
-combination still needs hardware testing. Install the published image
-for everyday use and keep test modules with their matching kernel.
+This branch contains OPD2515 display comparison #198. After the
+first #197 desktop showed flicker and horizontal bands, #198 pairs
+the #195 display output code with the other #197 changes. This test
+build has no confirmed display result. Use the published image for
+everyday use and keep test modules with their matching kernel.
 
 * Download ArmadaOS and follow the installation guide:
   https://github.com/Axiang-dev/oppo-pad-mini-linux/releases/tag/opd2515-rootfs-preview2
