@@ -1,11 +1,11 @@
 OPPO Pad Mini OPD2515 kernel port
 =================================
 
-OPD2515 candidate #199 restores two XN254 panel delays missing in
-#198. A lock and unlock cycle left the #198 desktop covered in
-colored noise even with hardware rendering. The timing change needs
-a device test. Use the published image for everyday use and keep
-test modules with their matching kernel.
+OPD2515 candidate #200 keeps the XN254 panel delays from #199 and
+limits the tablet display settings to the OPD2515 again. Check the
+[system test record](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/main/docs/opd2515-active.zh-CN.md)
+before testing. The panel power-cycle fault still needs device tests.
+Keep each test kernel with its matching modules.
 
 * Download ArmadaOS and follow the installation guide:
   https://github.com/Axiang-dev/oppo-pad-mini-linux/releases/tag/opd2515-rootfs-preview2

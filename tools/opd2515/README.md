@@ -67,6 +67,17 @@ Keep the same compositor and refresh rate when comparing #198 and
 separately. Record the renderer and suspend counters. Stop on flicker.
 No tablet result is available for #199.
 
+Candidate #200 uses `7.4.0-rc1-opd2515-maint16`. The #198 comparison
+also reverted generic tear-check settings and brought back the probe
+interrupts. In #200 the seven DPU files match #197. The OPD2515 keeps
+its external TE writes, line selection and DSC exceptions. Other boards
+use the generic configuration again. The DSI PHY stays at #199, as do
+both panel waits. The host register test in the system repository
+compares the tablet with #195 and the generic path with the Qualcomm
+baseline across eight synthetic timings. It cannot verify a visible
+frame or wake behavior. Use the same Mesa startup scripts on both sides
+of a screen comparison.
+
 The public [Preview 2 build lock](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/opd2515-rootfs-preview2/armada/opd2515-build.lock.json)
 pins the earlier #184 source at `a47efd786`. These module directories are
 not interchangeable. Keep the matching system and kernel revisions together.
@@ -94,7 +105,7 @@ predates module archiving and produced a release with a trailing plus.
 The build stages WCN7750 and speaker sources from this Linux tree with
 [stage-external.sh](stage-external.sh). It applies [the Armada series](armada-ath12k/README)
 then [the OPD2515 Wi-Fi changes](wcn7750.patch) to a disposable copy. Build through the script to include those files.
-For desktop builds #197 through #199, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
+For desktop builds #197 through #200, keep `CONFIG_OPD2515_ICC_BOOT_QUIRKS=y` and
 leave `CONFIG_OPD2515_VISUAL_ENTRY` unset. Both [build-ci.sh](build-ci.sh)
 and the [system build](https://github.com/Axiang-dev/oppo-pad-mini-linux/blob/port/opd2515-armada-alignment/armada/early-boot/build-locked-kernel.sh)
 check these settings after olddefconfig. The interconnect workarounds run

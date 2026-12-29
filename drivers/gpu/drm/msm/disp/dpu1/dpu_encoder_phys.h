@@ -238,7 +238,6 @@ struct dpu_encoder_phys_wb {
  * @pp_timeout_report_cnt: number of pingpong done irq timeout errors
  * @pending_vblank_cnt: Atomic counter tracking pending wait for VBLANK
  * @pending_vblank_wq: Wait queue for blocking until VBLANK received
- * @ctl_done_probe_registered: CTL0_DONE diagnostic callback state
  */
 struct dpu_encoder_phys_cmd {
 	struct dpu_encoder_phys base;
@@ -247,7 +246,6 @@ struct dpu_encoder_phys_cmd {
 	int pp_timeout_report_cnt;
 	atomic_t pending_vblank_cnt;
 	wait_queue_head_t pending_vblank_wq;
-	bool ctl_done_probe_registered;
 };
 
 /**

@@ -4,6 +4,8 @@
  * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved
  */
 
+#include <linux/of.h>
+
 #include <drm/drm_managed.h>
 
 #include <drm/display/drm_dsc_helper.h>
@@ -125,11 +127,11 @@ static void dpu_hw_dsc_config_1_2(struct dpu_hw_dsc *hw_dsc,
 	data |= (_dsc_calc_output_buf_max_addr(hw_dsc, num_active_slice_per_enc) << 18);
 
 	/*
-	 * FULL_ICH_PREC is required for 10 bpc DSC on DPU 10 and newer.
+	 * The OPD2515 panel needs FULL_ICH_PREC for its 10 bpc stream.
 	 * Without it the XN254 compressed stream decodes as black while all
 	 * upstream frame-completion and TE events still advance normally.
 	 */
-	if (dsc->bits_per_component > 8)
+	if (dsc->bits_per_component > 8 && of_machine_is_compatible("oppo,opd2515"))
 		data |= BIT(12);
 
 	DPU_REG_WRITE(hw, sblk->enc.base + ENC_DF_CTRL, data);
